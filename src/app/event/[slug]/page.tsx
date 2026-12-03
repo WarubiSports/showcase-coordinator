@@ -83,6 +83,7 @@ export default function EventRegistrationPage() {
   // ?register=1 (from the shared multi-day link) opens the form straight away
   const [showForm, setShowForm] = useState(() => searchParams.get('register') === '1' && !isAlias)
   const [showSticky, setShowSticky] = useState(false)
+  const [emailSent, setEmailSent] = useState(false)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [isRegistered, setIsRegistered] = useState(false)
   const [parentExpanded, setParentExpanded] = useState(false)
@@ -215,7 +216,7 @@ export default function EventRegistrationPage() {
 
       // Send confirmation email
       try {
-        await fetch('/api/registration-email', {
+        const emailRes = await fetch('/api/registration-email', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -233,6 +234,7 @@ export default function EventRegistrationPage() {
             currency: event.currency,
           }),
         })
+        setEmailSent(emailRes.ok)
       } catch {
         // Email is best-effort
       }
@@ -321,6 +323,8 @@ export default function EventRegistrationPage() {
           utcOffset={extras.utcOffset}
           accentColor={accentColor}
           email={form.email}
+          emailSent={emailSent}
+          payment={extras.payment}
           dateDisplay={dateDisplay}
           timeDisplay={timeDisplay}
           paymentNote={paymentNote}
@@ -382,6 +386,7 @@ export default function EventRegistrationPage() {
         showSticky={showSticky}
         isAlias={isAlias}
         daysAway={getDaysUntil(event.start_date)}
+        shareUrl={`${window.location.origin}/event/${slug}`}
         onRegister={openForm}
         formProps={formProps}
       />

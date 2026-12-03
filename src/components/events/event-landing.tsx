@@ -21,6 +21,7 @@ interface EventLandingProps {
   // Shared multi-day link: no day selected yet, registering starts by picking one
   isAlias: boolean
   daysAway: number
+  shareUrl: string
   onRegister: () => void
   formProps: Omit<RegistrationFormProps, 'variant' | 'accentColor'>
 }
@@ -108,10 +109,11 @@ export const EventLanding = ({
   showSticky,
   isAlias,
   daysAway,
+  shareUrl,
   onRegister,
   formProps,
 }: EventLandingProps) => {
-  const { hero, days, highlights, contact, presentedBy, payment } = extras
+  const { hero, days, highlights, contact, presentedBy, payment, audience, signedUpNote, showUpStep } = extras
   const earlyBird = activeEarlyBird(extras)
   const earlyBirdDays = earlyBirdDaysLeft(extras)
   const cur = currencySymbol(event.currency)
@@ -175,6 +177,12 @@ export const EventLanding = ({
           )}
 
           <dl className="mt-6 space-y-1.5 text-[15px] leading-snug">
+            {audience && (
+              <div className="flex gap-2">
+                <dt className="w-14 shrink-0 font-semibold">Who</dt>
+                <dd className="text-white/90">{audience}</dd>
+              </div>
+            )}
             <div className="flex gap-2">
               <dt className="w-14 shrink-0 font-semibold">Where</dt>
               <dd className="text-white/90">{location}</dd>
@@ -182,17 +190,7 @@ export const EventLanding = ({
             {event.price && (
               <div className="flex gap-2">
                 <dt className="w-14 shrink-0 font-semibold">Entry</dt>
-                <dd className="text-white/90">
-                  {priceLine(event.price, event.currency, extras)}
-                  {payment && (
-                    <span className="block">
-                      Pay via{' '}
-                      <a href={payment.url} target="_blank" rel="noopener noreferrer" className="font-semibold text-white underline underline-offset-2">
-                        {payment.label}
-                      </a>
-                    </span>
-                  )}
-                </dd>
+                <dd className="text-white/90">{priceLine(event.price, event.currency, extras)}</dd>
               </div>
             )}
           </dl>
@@ -244,6 +242,7 @@ export const EventLanding = ({
         {highlights && (
           <section className="py-10 border-b border-gray-200">
             <h2 className={h2}>What to expect</h2>
+            {signedUpNote && <p className="mt-4 text-gray-600">{signedUpNote}</p>}
             <ul className="mt-6 space-y-5">
               {highlights.map((item, i) => (
                 <li key={item.title} className="flex gap-4">
@@ -276,6 +275,47 @@ export const EventLanding = ({
           </section>
         )}
 
+        {showUpStep && (
+          <section className="py-10 border-b border-gray-200">
+            <h2 className={h2}>How it works</h2>
+            <ol className="mt-6 space-y-5">
+              {[
+                { title: 'Sign up', body: <>Pick your day and fill in the short form. It takes about two minutes.</> },
+                ...(event.price
+                  ? [{
+                      title: 'Pay the entry fee',
+                      body: (
+                        <>
+                          {priceLine(event.price, event.currency, extras)}
+                          {payment ? (
+                            <>
+                              {' via '}
+                              <a href={payment.url} target="_blank" rel="noopener noreferrer" className="font-semibold underline underline-offset-2" style={{ color: accentColor }}>
+                                {payment.label}
+                              </a>
+                            </>
+                          ) : null}
+                          {' before the event.'}
+                        </>
+                      ),
+                    }]
+                  : []),
+                { title: 'Show up and play', body: <>{showUpStep}</> },
+              ].map((step, i) => (
+                <li key={step.title} className="flex gap-4">
+                  <span className={`${display.className} w-10 shrink-0 text-[40px] font-extrabold leading-[0.85]`} style={{ color: accentColor }}>
+                    {i + 1}
+                  </span>
+                  <div>
+                    <p className="text-[17px] font-semibold">{step.title}</p>
+                    <p className="text-gray-600">{step.body}</p>
+                  </div>
+                </li>
+              ))}
+            </ol>
+          </section>
+        )}
+
         <section className="py-10 border-b border-gray-200">
           <h2 className={h2}>Location</h2>
           <p className="mt-4">{event.location}</p>
@@ -295,17 +335,12 @@ export const EventLanding = ({
           )}
         </section>
 
+        {!(canRegister && isAlias) && (
         <section className="py-10 border-b border-gray-200">
           {!canRegister ? (
             <>
               <h2 className={h2}>Registration</h2>
               <p className="mt-4 text-gray-600">{closedLabel}</p>
-            </>
-          ) : isAlias ? (
-            <>
-              <h2 className={h2}>Register</h2>
-              <p className="mt-4 mb-5 text-gray-600">Pick your day. You&apos;ll get a confirmation by email.</p>
-              {days && <DayButtons days={days} accentColor={accentColor} hrefFor={dayHref} dark />}
             </>
           ) : showForm ? (
             <RegistrationForm variant="light" accentColor={accentColor} {...formProps} />
@@ -313,7 +348,7 @@ export const EventLanding = ({
             <>
               <h2 className={h2}>Register</h2>
               <p className="mt-4 text-gray-600">
-                Sign up below. You&apos;ll get a confirmation by email.
+                Sign up below. It takes about two minutes.
               </p>
               <button onClick={onRegister} className="mt-5 w-full sm:w-auto rounded-md px-8 py-3.5 font-bold text-white" style={{ backgroundColor: accentColor }}>
                 Register now
@@ -321,6 +356,7 @@ export const EventLanding = ({
             </>
           )}
         </section>
+        )}
 
         {contact && (
           <section className="py-10">
@@ -337,6 +373,15 @@ export const EventLanding = ({
                 </>
               )}
             </p>
+            <a
+              href={`https://wa.me/?text=${encodeURIComponent(`${hero.title}, ${hero.kicker}. Details and sign-up: ${shareUrl}`)}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="mt-5 inline-flex items-center gap-2 rounded-md border border-gray-300 px-4 py-3 text-sm font-semibold hover:bg-gray-50"
+            >
+              <MessageCircle className="h-4 w-4" />
+              Coaches: send this page to your team
+            </a>
           </section>
         )}
       </main>
@@ -377,6 +422,8 @@ interface EventLandingSuccessProps {
   utcOffset?: string
   accentColor: string
   email: string
+  emailSent: boolean
+  payment?: EventOverride['payment']
   dateDisplay: string
   timeDisplay: string | null
   paymentNote: string | null
@@ -404,7 +451,7 @@ const calendarLinks = (event: ShowcaseEvent, utcOffset: string | undefined, url:
   return { google, ics: `data:text/calendar;charset=utf-8,${encodeURIComponent(ics)}` }
 }
 
-export const EventLandingSuccess = ({ event, hero, utcOffset, accentColor, email, dateDisplay, timeDisplay, paymentNote, shareUrl }: EventLandingSuccessProps) => {
+export const EventLandingSuccess = ({ event, hero, utcOffset, accentColor, email, emailSent, payment, dateDisplay, timeDisplay, paymentNote, shareUrl }: EventLandingSuccessProps) => {
   const cal = calendarLinks(event, utcOffset, shareUrl)
   const shareText = `${event.name}, ${dateDisplay} in ${event.location}. Register here: ${shareUrl}`
   return (
@@ -416,8 +463,24 @@ export const EventLandingSuccess = ({ event, hero, utcOffset, accentColor, email
       </div>
       <h1 className={`${display.className} mt-5 text-5xl font-extrabold uppercase leading-none`}>You&apos;re registered</h1>
       <p className="mt-4 text-gray-600">
-        We sent a confirmation to <span className="font-semibold text-gray-950">{email}</span>.{paymentNote ? ` ${paymentNote}` : ''}
+        {emailSent ? (
+          <>We sent a confirmation to <span className="font-semibold text-gray-950">{email}</span>.</>
+        ) : (
+          <>Your spot is saved. Take a screenshot of this page for your records.</>
+        )}
+        {paymentNote ? ` ${paymentNote}` : ''}
       </p>
+      {payment && (
+        <a
+          href={payment.url}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="mt-5 flex items-center justify-center rounded-md px-4 py-3.5 font-bold text-white"
+          style={{ backgroundColor: accentColor }}
+        >
+          Pay now: {payment.label}
+        </a>
+      )}
       <div className="mt-6 rounded-md border border-gray-200 p-4 text-[15px] leading-relaxed">
         <p className="font-semibold">{event.name}</p>
         <p className="text-gray-600">{dateDisplay}{timeDisplay ? `, ${timeDisplay}` : ''}</p>
@@ -446,10 +509,9 @@ export const EventLandingSuccess = ({ event, hero, utcOffset, accentColor, email
         href={`https://wa.me/?text=${encodeURIComponent(shareText)}`}
         target="_blank"
         rel="noopener noreferrer"
-        className="mt-3 flex items-center justify-center gap-2 rounded-md px-4 py-3.5 font-bold text-white"
-        style={{ backgroundColor: accentColor }}
+        className="mt-2 flex items-center justify-center gap-2 rounded-md border border-gray-300 px-4 py-3 text-sm font-semibold hover:bg-gray-50"
       >
-        <MessageCircle className="h-5 w-5" />
+        <MessageCircle className="h-4 w-4" />
         Send to a teammate
       </a>
     </div>
