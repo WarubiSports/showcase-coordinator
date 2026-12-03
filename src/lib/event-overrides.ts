@@ -46,6 +46,12 @@ export interface EventOverride {
   contact?: EventContact
   presentedBy?: string
   hero?: EventHero
+  // Who can sign up; shown in the header facts
+  audience?: string
+  // Short line about who has signed up so far, above the highlights
+  signedUpNote?: string
+  // Last step of "How it works" (the sign-up and payment steps come from the event data)
+  showUpStep?: string
   // Venue UTC offset for calendar links and date cut-offs, e.g. '-10:00'
   utcOffset?: string
 }
@@ -77,6 +83,10 @@ const HAWAII_808_2026: EventOverride = {
     { title: 'Playing Games', desc: 'Small-sided games, so coaches see you in real game situations' },
     { title: 'Performance Testing', desc: 'Athletic performance testing on site' },
   ],
+  audience: 'Open to players from every club and high school',
+  // Core itp.showcase_players, 03.12.2026: 17 sign-ups, birth years 2008 to 2012, 8 clubs and schools
+  signedUpNote: 'Players born 2008 to 2012 from 8 clubs and high schools have signed up so far.',
+  showUpStep: 'Both days start at 9 AM on Field 5 at Waipio Peninsula Soccer Park.',
   contact: {
     name: 'Fabian Rummel',
     role: 'Director of Coaching, 808 Futbol Club',
