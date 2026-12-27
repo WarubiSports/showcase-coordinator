@@ -209,6 +209,7 @@ const P1 = '11111111-1111-4111-8111-111111111111'
 const P2 = '22222222-2222-4222-8222-222222222222'
 const P3 = '33333333-3333-4333-8333-333333333333'
 const OUTSIDER = '44444444-4444-4444-8444-444444444444'
+const DIRECT = '55555555-5555-4555-8555-555555555555' // signed up on the public page, no invite
 
 const fakeDb = ({ pending = false } = {}) => {
   const calls = []
@@ -216,6 +217,7 @@ const fakeDb = ({ pending = false } = {}) => {
     [P1]: { id: P1, name: 'Testspieler Eins', position: 'ZM', jersey_number: 10, broad_jump_1: 230, sprint_20m_1: 1.82 },
     [P2]: { id: P2, name: 'Testspieler Zwei', position: 'TW', jersey_number: null },
     [P3]: { id: P3, name: 'Testspieler Drei', position: null, jersey_number: 4 },
+    [DIRECT]: { id: DIRECT, name: 'Testspieler Vier', position: 'ST', jersey_number: 21, agility_1: 2.5 },
   }
   // Like PostgREST: only the selected columns come back
   const pick = (row, columns) => Object.fromEntries(columns.split(',').map((c) => c.trim()).map((c) => [c, row[c] ?? null]))
@@ -229,6 +231,12 @@ const fakeDb = ({ pending = false } = {}) => {
       // P1 twice (two accepted invites for one sign-up) must still show once
       const columns = select.match(/showcase_players\(([^)]*)\)/)[1]
       return { data: [P1, P2, P3, P1].map((id) => ({ player_id: id, player: pick(players[id], columns) })), error: null }
+    }
+    // The sign-ups that did not come from an invite, all of them or one by id
+    if (q.table === 'showcase_players' && op('or')) {
+      assert.equal(op('or')[1], 'created_by.is.null,created_by.neq.invite')
+      if (pending && select.includes('sprint_5m_1')) return { data: null, error: { message: 'column showcase_players.sprint_5m_1 does not exist' } }
+      return { data: eq('event_id') === EVENT && [undefined, DIRECT].includes(eq('id')) ? [pick(players[DIRECT], select)] : [], error: null }
     }
     if (q.table === 'showcase_invites') return { data: [P1, P2, P3].includes(eq('player_id')) ? [{ id: 'i' }] : [], error: null }
     if (q.table === 'showcase_players' && op('update')) {
@@ -274,6 +282,7 @@ const routeWith = (db) => {
     },
     '@/lib/invite-db': inviteDb,
     '@/lib/admin-db-core': dbCore,
+    '@/lib/event-roster': loadSource('../src/lib/event-roster.ts', {}),
     '@/lib/selection-tests': tests,
   })
 }
@@ -287,7 +296,7 @@ const patch = (route, body, headers = {}) =>
     headers: { authorization: 'ok', origin: ORIGIN, 'content-type': 'application/json', ...headers },
   }))
 
-test('GET: the Kader with every test field, sorted, one card per sign-up', async () => {
+test('GET: accepted invites and direct sign-ups with every test field, sorted, one card per sign-up', async () => {
   const route = routeWith(fakeDb())
   assert.equal((await get(route, `?event_id=${EVENT}`, {})).status, 401)
   assert.equal((await get(route, '')).status, 400)
@@ -295,7 +304,7 @@ test('GET: the Kader with every test field, sorted, one card per sign-up', async
   assert.equal(res.status, 200)
   const body = await res.json()
   assert.equal(body.migrationPending, false)
-  assert.deepEqual(body.players.map((p) => p.name), ['Testspieler Drei', 'Testspieler Eins', 'Testspieler Zwei'])
+  assert.deepEqual(body.players.map((p) => p.name), ['Testspieler Drei', 'Testspieler Eins', 'Testspieler Vier', 'Testspieler Zwei'])
   const one = body.players[1]
   assert.equal(one.sprint_20m_1, 1.82)
   assert.equal(one.broad_jump_1, 230)
@@ -309,9 +318,9 @@ test('GET before the migration: same roster, test values null, migrationPending'
   assert.equal(res.status, 200)
   const body = await res.json()
   assert.equal(body.migrationPending, true)
-  assert.equal(body.players.length, 3)
+  assert.equal(body.players.length, 4)
   assert.ok(body.players.every((p) => tests.TEST_FIELDS.every((f) => p[f] === null)))
-  assert.equal(db.calls.length, 2, 'one retry without the test columns')
+  assert.equal(db.calls.length, 4, 'one retry of both reads without the test columns')
 })
 
 test('PATCH: refuses foreign columns, bad numbers, other events and cross-site calls before writing', async () => {
@@ -347,11 +356,20 @@ test('PATCH: writes only the given test fields of that player and returns the ro
   const body = await res.json()
   assert.equal(body.sprint_20m_2, 1.79)
   assert.equal(body.broad_jump_1, null)
-  const update = db.calls.find((q) => q.table === 'showcase_players')
+  const update = db.calls.find((q) => q.table === 'showcase_players' && q.ops.some((o) => o[0] === 'update'))
   const values = update.ops.find((o) => o[0] === 'update')[1]
   assert.deepEqual(Object.keys(values).sort(), ['broad_jump_1', 'sprint_20m_2', 'updated_at'])
   assert.deepEqual(update.ops.filter((o) => o[0] === 'eq' || o[0] === 'is').map((o) => o.slice(0, 3)),
     [['eq', 'id', P1], ['eq', 'event_id', EVENT], ['is', 'sprint_20m_2', null], ['eq', 'broad_jump_1', 230]], 'one update, guarded per field')
+})
+
+test('PATCH: a player who signed up without an invite is saved like the others', async () => {
+  const db = fakeDb()
+  const res = await patch(routeWith(db), { eventId: EVENT, playerId: DIRECT, values: { agility_2: 2.4 }, expected: { agility_2: null } })
+  assert.equal(res.status, 200)
+  assert.equal(db.players[DIRECT].agility_2, 2.4)
+  const elsewhere = await patch(routeWith(db), { eventId: P1, playerId: DIRECT, values: { agility_2: 2.3 }, expected: { agility_2: 2.4 } })
+  assert.equal(elsewhere.status, 404, 'only under the event they signed up for')
 })
 
 test('PATCH: a value changed by someone else in between is a 409 with the stored values, and nothing is written', async () => {

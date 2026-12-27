@@ -52,6 +52,8 @@ This app now uses the shared Supabase project `umblyhwumtadlvgccdwg` (migrated f
 | `/feedback` | Bug/feature requests with screenshots |
 | `/settings` | User/app settings |
 | `/event/[slug]` | Public event page (slug-locked, with registration) |
+| `/event/[slug]/organizer?key=…` | Organizer's private list (no login, key in the link): sign-ups, paid toggle, CSV, and the check-in on the day (photo, shirt number, missing parent contact) |
+| `/invites/tests` | Pitch-side tests and staff evaluations; players = accepted invites plus direct sign-ups (`src/lib/event-roster.ts`) |
 | `/event/[slug]/manage` | Scout coordinator access to an event |
 | `/api/registration-email` | Registration email API route |
 
@@ -81,6 +83,10 @@ This app now uses the shared Supabase project `umblyhwumtadlvgccdwg` (migrated f
 - `showcase_materials` - Event materials
 - `showcase_venue_zones` - Venue zones (rotation is a column here, not a separate table)
 - `showcase_venue_settings` - Venue configuration
+
+## Check-in photos
+Private bucket `showcase-checkin` on Warubi Core, one file per player (`<event_id>/<player_id>.jpg`, a retake replaces it), no storage policy: only the server (service role) reads or writes it, through `/api/organizer/[slug]/players/[id]/photo` (organizer key). The players are minors: never make the bucket public and never hand out storage links. Deleting a player removes the photo first.
+The organizer link's key opens these photos: the organizer page loads no Sentry or PostHog, and the server's Sentry events have the key blanked (`src/lib/private-link.ts`).
 
 ## Hook Pattern
 Data hooks follow `use-tasks.ts`: Supabase fetch with joins, filter support, CRUD methods, activity logging on writes.

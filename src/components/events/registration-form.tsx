@@ -1,5 +1,5 @@
 import type { Dispatch, FormEvent, RefObject, SetStateAction } from 'react'
-import { ChevronDown, ChevronUp, Loader2, Users } from 'lucide-react'
+import { Loader2, Users } from 'lucide-react'
 import type { PlayerPosition } from '@/types'
 import { PositionPitch } from '@/components/events/position-pitch'
 
@@ -37,7 +37,7 @@ const STYLES = {
     input:
       'w-full rounded-lg bg-gray-800/80 border border-gray-700 px-3 py-2.5 sm:py-2 text-base sm:text-sm text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:border-transparent transition-colors accent-focus',
     divider: 'pt-4 border-t border-gray-800',
-    toggle: 'flex items-center gap-2 text-sm text-gray-400 hover:text-white transition-colors',
+    section: 'flex items-center gap-2 text-sm font-medium text-gray-300',
     submit:
       'w-full py-4 rounded-2xl text-white font-black text-base uppercase tracking-wider transition-all hover:brightness-110 active:scale-[0.98] disabled:opacity-50 disabled:hover:brightness-100',
   },
@@ -48,7 +48,7 @@ const STYLES = {
     input:
       'w-full rounded-md bg-white border border-gray-300 px-3 py-2.5 text-base text-gray-950 placeholder-gray-400 focus:outline-none focus:ring-2 focus:border-transparent accent-focus',
     divider: 'pt-4 border-t border-gray-200',
-    toggle: 'flex items-center gap-2 text-sm text-gray-600 hover:text-gray-950',
+    section: 'flex items-center gap-2 text-sm font-medium text-gray-700',
     submit: 'w-full py-3.5 rounded-md text-white font-bold text-base disabled:opacity-50',
   },
 }
@@ -59,9 +59,6 @@ export interface RegistrationFormProps {
   setForm: Dispatch<SetStateAction<RegistrationFormState>>
   onSubmit: (e: FormEvent) => void
   isSubmitting: boolean
-  parentExpanded: boolean
-  setParentExpanded: (open: boolean) => void
-  parentRecommended: boolean
   accentColor: string
   formRef: RefObject<HTMLDivElement | null>
 }
@@ -72,9 +69,6 @@ export const RegistrationForm = ({
   setForm,
   onSubmit,
   isSubmitting,
-  parentExpanded,
-  setParentExpanded,
-  parentRecommended,
   accentColor,
   formRef,
 }: RegistrationFormProps) => {
@@ -179,47 +173,49 @@ export const RegistrationForm = ({
 
         {/* Parent / Guardian */}
         <div className={s.divider}>
-          <button type="button" onClick={() => setParentExpanded(!parentExpanded)} className={s.toggle}>
+          <p className={s.section}>
             <Users className="h-4 w-4" />
-            Parent / Guardian Info {parentRecommended ? '(recommended)' : '(optional)'}
-            {parentExpanded ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
-          </button>
-          {parentExpanded && (
-            <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-4 animate-fade-up">
-              <div className="sm:col-span-2">
-                <label className={s.label}>Parent Name</label>
-                <input
-                  type="text"
-                  value={form.parent_name}
-                  onChange={(e) => setForm({ ...form, parent_name: e.target.value })}
-                  className={s.input}
-                />
-              </div>
-              <div>
-                <label className={s.label}>Parent Email</label>
-                <input
-                  type="email"
-                  value={form.parent_email}
-                  onChange={(e) => setForm({ ...form, parent_email: e.target.value })}
-                  className={s.input}
-                />
-              </div>
-              <div>
-                <label className={s.label}>Parent Phone</label>
-                <input
-                  type="tel"
-                  value={form.parent_phone}
-                  onChange={(e) => setForm({ ...form, parent_phone: e.target.value })}
-                  className={s.input}
-                />
-              </div>
+            Parent / Guardian
+          </p>
+          <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="sm:col-span-2">
+              <label className={s.label} htmlFor="parent_name">Parent / Guardian Name *</label>
+              <input
+                id="parent_name"
+                type="text"
+                required
+                value={form.parent_name}
+                onChange={(e) => setForm({ ...form, parent_name: e.target.value })}
+                className={s.input}
+              />
             </div>
-          )}
+            <div>
+              <label className={s.label} htmlFor="parent_email">Parent / Guardian Email *</label>
+              <input
+                id="parent_email"
+                type="email"
+                required
+                value={form.parent_email}
+                onChange={(e) => setForm({ ...form, parent_email: e.target.value })}
+                className={s.input}
+              />
+            </div>
+            <div>
+              <label className={s.label} htmlFor="parent_phone">Parent / Guardian Phone</label>
+              <input
+                id="parent_phone"
+                type="tel"
+                value={form.parent_phone}
+                onChange={(e) => setForm({ ...form, parent_phone: e.target.value })}
+                className={s.input}
+              />
+            </div>
+          </div>
         </div>
 
         <button
           type="submit"
-          disabled={isSubmitting || !form.name || !form.email}
+          disabled={isSubmitting}
           className={s.submit}
           style={{ backgroundColor: accentColor }}
         >

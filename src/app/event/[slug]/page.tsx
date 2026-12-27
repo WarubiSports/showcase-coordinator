@@ -86,7 +86,6 @@ export default function EventRegistrationPage() {
   const [emailSent, setEmailSent] = useState(false)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [isRegistered, setIsRegistered] = useState(false)
-  const [parentExpanded, setParentExpanded] = useState(false)
   const [form, setForm] = useState<RegistrationFormState>({
     name: '',
     email: '',
@@ -127,13 +126,6 @@ export default function EventRegistrationPage() {
     }
     return () => {
       document.title = 'Showcase Coordinator'
-    }
-  }, [event])
-
-  // Auto-expand parent section for minors
-  useEffect(() => {
-    if (event && event.age_max && event.age_max <= 17) {
-      setParentExpanded(true)
     }
   }, [event])
 
@@ -181,7 +173,12 @@ export default function EventRegistrationPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!event || !form.name || !form.email) return
+    // A parent contact is needed for every player, whatever the age (Max, 27.12.2026)
+    if (!event) return
+    if (!form.name.trim() || !form.email.trim() || !form.parent_name.trim() || !form.parent_email.trim()) {
+      toast.error('Please fill in the player and a parent or guardian, each with name and email')
+      return
+    }
 
     setIsSubmitting(true)
     try {
@@ -302,9 +299,6 @@ export default function EventRegistrationPage() {
     setForm,
     onSubmit: handleSubmit,
     isSubmitting,
-    parentExpanded,
-    setParentExpanded,
-    parentRecommended: !!(event.age_max && event.age_max <= 17),
     formRef,
   }
 

@@ -1,29 +1,32 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { createAdminClient } from '@/lib/supabase-admin'
-import { isValidOrganizerKey, organizerSlugs } from '@/lib/organizer-link'
+import { organizerPlayer } from '@/lib/organizer-player'
+import { parseCheckinChange } from '@/lib/checkin'
 
-// Organizer marks a registration paid / unpaid (the only edit the organizer link allows)
+// The only edits the organizer link allows: paid or not, shirt number, parent contact. The last save counts.
 export async function PATCH(req: NextRequest, { params }: { params: Promise<{ slug: string; id: string }> }) {
   const { slug, id } = await params
-  if (!isValidOrganizerKey(slug, req.nextUrl.searchParams.get('key'))) {
-    return NextResponse.json({ error: 'Invalid or expired link' }, { status: 403 })
+  const access = await organizerPlayer(req, slug, id)
+  if (access.denied) return access.denied
+  const { db, player } = access
+  const parsed = parseCheckinChange(await req.json().catch(() => null))
+  if ('error' in parsed) return NextResponse.json({ error: parsed.error }, { status: 400 })
+  const { values } = parsed
+
+  // One shirt number per player and day: the staff's notes find the player by it
+  if (typeof values.jersey_number === 'number') {
+    const { data: taken, error } = await db
+      .from('showcase_players').select('name').eq('event_id', player.event_id).eq('jersey_number', values.jersey_number).neq('id', player.id).limit(1)
+    if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+    if (taken?.length) return NextResponse.json({ error: `Number ${values.jersey_number} is already taken by ${taken[0].name}` }, { status: 409 })
   }
 
-  const { payment_status } = await req.json()
-  if (payment_status !== 'paid' && payment_status !== 'pending') {
-    return NextResponse.json({ error: 'payment_status must be paid or pending' }, { status: 400 })
-  }
-
-  const db = createAdminClient()
-  const { data: events } = await db.from('showcase_events').select('id').in('slug', organizerSlugs(slug))
   const { data, error } = await db
     .from('showcase_players')
-    .update({ payment_status, updated_at: new Date().toISOString() })
-    .eq('id', id)
-    .in('event_id', (events ?? []).map((e) => e.id))
-    .select('id, payment_status')
+    .update({ ...values, updated_at: new Date().toISOString() })
+    .eq('id', player.id)
+    .select('id')
     .maybeSingle()
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
   if (!data) return NextResponse.json({ error: 'Registration not found' }, { status: 404 })
-  return NextResponse.json(data)
+  return NextResponse.json(values)
 }
