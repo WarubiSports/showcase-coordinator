@@ -104,6 +104,7 @@ const fakeDb = ({ invariant = null, rpcError = false, seed = [] } = {}) => {
     const eq = (col) => q.ops.find((o) => o[0] === 'eq' && o[1] === col)?.[2]
     const select = q.ops.find((o) => o[0] === 'select')?.[1]
     if (q.table === 'showcase_invites' && select.includes('player:showcase_players(')) return { data: [P1, P2].map((id) => ({ player_id: id, player: { id } })), error: null }
+    if (q.table === 'showcase_players' && select === 'jersey_number') return { data: { jersey_number: 7 }, error: null }
     // The sign-ups that did not come from an invite, all of them or one by id
     if (q.table === 'showcase_players') return { data: eq('event_id') === EVENT && [undefined, DIRECT].includes(eq('id')) ? [{ id: DIRECT }] : [], error: null }
     if (q.table === 'showcase_invites') return { data: [P1, P2].includes(eq('player_id')) && eq('event_id') === EVENT ? [{ id: 'i' }] : [], error: null }
@@ -226,6 +227,18 @@ test('POST: saves under the session name with versions; a stale version is a 409
   // A colleague's note on the same player is a separate row under the colleague's name
   await post(route, request(), asStaff({ ...STAFF, id: 's2', full_name: 'Testtrainer Drei' }))
   assert.deepEqual(db.rows.filter((r) => r.player_id === P1).map((r) => r.scout_name).sort(), ['Testtrainer Drei', 'Testtrainer Eins'])
+})
+
+test('POST: refused when the browser signed in as someone else, or the player wears another number by now', async () => {
+  const db = fakeDb()
+  const route = routeWith(db)
+  let res = await post(route, { ...request(), scout: 'Testtrainer Zwei' })
+  assert.equal(res.status, 403)
+  assert.match((await res.json()).error, /inzwischen als Testtrainer Eins/)
+  res = await post(route, { ...request(), scout: 'Testtrainer Eins', shirt: 9 })
+  assert.deepEqual([res.status, (await res.json()).error], [409, 'shirt_changed'])
+  assert.equal(db.rpcs.length, 0)
+  assert.equal((await post(route, { ...request(), scout: 'Testtrainer Eins', shirt: 7 })).status, 200)
 })
 
 test('a player who signed up without an invite can be evaluated, and the note comes back', async () => {

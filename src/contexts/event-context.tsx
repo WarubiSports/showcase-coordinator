@@ -1,6 +1,6 @@
 'use client'
 
-import { createContext, useContext, useState, useEffect, useCallback } from 'react'
+import { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react'
 import { supabase } from '@/lib/supabase'
 import { defaultEvent } from '@/lib/default-event'
 import type { ShowcaseEvent } from '@/types'
@@ -17,6 +17,9 @@ interface EventContextValue {
   pastEvents: ShowcaseEvent[]
   setCurrentEvent: (event: ShowcaseEvent, slug?: string) => void
   unlockEvents: () => void
+  // A page with unsaved work gives the question to ask before the event with this id is picked (null: just go).
+  // Returns the way to take it back.
+  askBeforeLeaving: (question: (nextEventId: string) => string | null) => () => void
   isLoading: boolean
   isSlugLocked: boolean
   refetchEvents: () => Promise<void>
@@ -69,7 +72,15 @@ export function EventProvider({ children }: { children: React.ReactNode }) {
     fetchEvents()
   }, [fetchEvents])
 
+  const leaveQuestion = useRef<((nextEventId: string) => string | null) | null>(null)
+  const askBeforeLeaving = useCallback((question: (nextEventId: string) => string | null) => {
+    leaveQuestion.current = question
+    return () => { leaveQuestion.current = null }
+  }, [])
+
   const setCurrentEvent = useCallback((event: ShowcaseEvent, slug?: string) => {
+    const question = leaveQuestion.current?.(event.id)
+    if (question && !window.confirm(question)) return
     setCurrentEventState(event)
     localStorage.setItem(STORAGE_KEY, event.id)
     if (slug) {
@@ -84,7 +95,7 @@ export function EventProvider({ children }: { children: React.ReactNode }) {
   }, [])
 
   // Past events: events that ended before today, excluding current and templates
-  const now = new Date().toISOString().split('T')[0]
+  const now = localToday()
   const pastEvents = events.filter(e =>
     e.id !== currentEvent?.id && e.end_date < now && !e.slug.startsWith('template-')
   )
@@ -96,6 +107,7 @@ export function EventProvider({ children }: { children: React.ReactNode }) {
       pastEvents,
       setCurrentEvent,
       unlockEvents,
+      askBeforeLeaving,
       isLoading,
       isSlugLocked,
       refetchEvents: fetchEvents,

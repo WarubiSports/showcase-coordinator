@@ -1,3 +1,5 @@
+import type { CheckinSeen, CheckinValues } from '@/lib/checkin'
+
 export interface OrganizerPlayer {
   id: string
   name: string
@@ -18,5 +20,23 @@ export interface OrganizerPlayer {
   photo: string | null
 }
 
-// Saves a change of one player through the organizer link; throws with a readable message when it did not work
-export type SavePlayer = (id: string, change: Record<string, unknown>) => Promise<void>
+export interface OrganizerEvent {
+  id: string
+  slug: string
+  name: string
+  start_date: string
+  location: string
+  players: OrganizerPlayer[]
+}
+
+// Both save one player through the organizer link and say what the phone showed before. They throw with a readable
+// message when it did not work, and ChangedElsewhere when another phone was faster (the list then shows its value).
+export type SavePlayer = (id: string, change: CheckinValues, seen: CheckinSeen) => Promise<void>
+export type SavePhoto = (id: string, photo: Blob | null, seen: string | null) => Promise<void>
+export class ChangedElsewhere extends Error {
+  current: Partial<OrganizerPlayer>
+  constructor(message: string, current: Partial<OrganizerPlayer>) {
+    super(message)
+    this.current = current
+  }
+}

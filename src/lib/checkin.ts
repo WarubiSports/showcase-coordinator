@@ -13,18 +13,24 @@ export interface CheckinValues {
 }
 
 const PARENT_KEYS = ['parent_name', 'parent_email', 'parent_phone'] as const
-const KEYS = ['payment_status', 'jersey_number', ...PARENT_KEYS] as const
+export const CHECKIN_FIELDS = ['payment_status', 'jersey_number', ...PARENT_KEYS] as const
+export type CheckinField = (typeof CHECKIN_FIELDS)[number]
+// What the phone showed for the fields it changes
+export type CheckinSeen = Partial<Record<CheckinField, string | number | null>>
 
 const text = (v: unknown, max: number): string | null => (typeof v === 'string' && v.trim() && v.trim().length <= max ? v.trim() : null)
 
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
+
 // The only changes the organizer link allows. A parent contact is saved as a whole and never emptied: name and email
-// are needed, the phone is optional.
-export const parseCheckinUpdate = (body: unknown): { values: CheckinValues } | { error: string } => {
-  if (typeof body !== 'object' || body === null || Array.isArray(body)) return { error: 'Nothing to save' }
-  const b = body as Record<string, unknown>
+// are needed, the phone is optional. Every change says what the phone showed before (seen), so two phones never
+// overwrite each other unnoticed; only a page opened before this rule sends the paid toggle without it.
+export const parseCheckinUpdate = (body: unknown): { values: CheckinValues; seen: CheckinSeen } | { error: string } => {
+  if (!isRecord(body)) return { error: 'Nothing to save' }
+  const { seen: before, ...b } = body
   const keys = Object.keys(b)
   if (keys.length === 0) return { error: 'Nothing to save' }
-  if (!keys.every((k) => (KEYS as readonly string[]).includes(k))) return { error: 'This field cannot be changed here' }
+  if (!keys.every((k) => (CHECKIN_FIELDS as readonly string[]).includes(k))) return { error: 'This field cannot be changed here' }
 
   const values: CheckinValues = {}
   if ('payment_status' in b) {
@@ -50,7 +56,14 @@ export const parseCheckinUpdate = (body: unknown): { values: CheckinValues } | {
       values.parent_phone = phone
     }
   }
-  return { values }
+
+  const seen: CheckinSeen = {}
+  for (const key of Object.keys(values) as CheckinField[]) {
+    const v = isRecord(before) ? before[key] : undefined
+    if (v === null || typeof v === 'string' || typeof v === 'number') seen[key] = v
+    else if (key !== 'payment_status') return { error: 'Please refresh the page and try again' }
+  }
+  return { values, seen }
 }
 
 // What was typed into the number field: empty clears, otherwise 0 to 99

@@ -1,7 +1,17 @@
 'use client'
 
 import { useState, useEffect, useCallback, useRef } from 'react'
+import { ShirtChangedError } from '@/hooks/use-selection-tests'
 import { createTouchClock, mergeFetchedEntries, type EvaluationEntry, type EvaluationInput } from '@/lib/selection-evaluation'
+
+// The own note was saved elsewhere since this form was loaded; carries the version stored now
+export class VersionConflictError extends Error {
+  version: number
+  constructor(message: string, version: number) {
+    super(message)
+    this.version = version
+  }
+}
 
 // All evaluations of the event's Kader, and who is writing (null under the basic-auth login: read-only)
 export const useEvaluations = (eventId: string | undefined) => {
@@ -33,9 +43,9 @@ export const useEvaluations = (eventId: string | undefined) => {
     fetchEntries()
   }, [fetchEntries])
 
-  // Saves the own note. A version conflict reloads the notes (the form keeps its edits and takes the new version as
-  // its save base) and throws the German explanation.
-  const saveEvaluation = async (playerId: string, note: EvaluationInput, expectedVersion: number) => {
+  // Saves the own note, with the shirt number and the writer the form showed. A version conflict reloads the notes (the
+  // form keeps its edits and takes the new version as its save base) and throws the German explanation.
+  const saveEvaluation = async (playerId: string, note: EvaluationInput, expectedVersion: number, shirt: number | null): Promise<number> => {
     if (!eventId) throw new Error('Kein Event ausgewählt')
     clock.touch(playerId)
     let res: Response
@@ -44,7 +54,7 @@ export const useEvaluations = (eventId: string | undefined) => {
       res = await fetch('/api/admin/invites/evaluations', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ eventId, playerId, expectedVersion, note }),
+        body: JSON.stringify({ eventId, playerId, expectedVersion, note, shirt, scout }),
         cache: 'no-store',
       })
       body = await res.json().catch(() => ({}))
@@ -52,13 +62,15 @@ export const useEvaluations = (eventId: string | undefined) => {
       // settled: a reload started from here on takes the server's own note again
       clock.touch(playerId)
     }
+    if (body.error === 'shirt_changed') throw new ShirtChangedError(String(body.message))
     if (res.status === 409) {
       await fetchEntries()
-      throw new Error(String(body.message || 'Inzwischen woanders gespeichert, bitte prüfen'))
+      throw new VersionConflictError(String(body.message || 'Inzwischen woanders gespeichert, bitte prüfen'), Number(body.currentVersion ?? 0))
     }
-    if (!res.ok) throw new Error(String(body.error || `Speichern fehlgeschlagen (${res.status})`))
+    if (!res.ok || typeof body.version !== 'number') throw new Error(String(body.error || `Speichern fehlgeschlagen (${res.status})`))
     const saved = body as unknown as EvaluationEntry
     setEntries((prev) => [saved, ...prev.filter((e) => !(e.playerId === saved.playerId && e.scout === saved.scout))])
+    return saved.version
   }
 
   return { entries, scout, error, refetch: fetchEntries, saveEvaluation }

@@ -15,7 +15,7 @@ interface PlayerListProps {
   isLoading: boolean
   onEdit: (player: Player) => void
   onDelete: (id: string) => void
-  onUpdateScores: (id: string, scores: Partial<Player>) => void
+  onUpdateScores: (id: string, scores: Partial<Player>, expected: Partial<Player>) => void
   onTogglePayment: (id: string, currentStatus: PaymentStatus) => void
 }
 
@@ -44,7 +44,7 @@ function PlayerCard({
   player: Player
   onEdit: () => void
   onDelete: () => void
-  onUpdateScores: (scores: Partial<Player>) => void
+  onUpdateScores: (scores: Partial<Player>, expected: Partial<Player>) => void
   onTogglePayment: () => void
 }) {
   const [expanded, setExpanded] = useState(false)
@@ -71,7 +71,7 @@ function PlayerCard({
     const currentValue = player[field as keyof Player]
 
     if (numValue !== currentValue) {
-      onUpdateScores({ [field]: numValue })
+      onUpdateScores({ [field]: numValue }, { [field]: currentValue ?? null })
     }
   }
 
@@ -280,7 +280,7 @@ export function PlayerList({ players, isLoading, onEdit, onDelete, onUpdateScore
           player={player}
           onEdit={() => onEdit(player)}
           onDelete={() => onDelete(player.id)}
-          onUpdateScores={(scores) => onUpdateScores(player.id, scores)}
+          onUpdateScores={(scores, expected) => onUpdateScores(player.id, scores, expected)}
           onTogglePayment={() => onTogglePayment(player.id, player.payment_status)}
         />
       ))}

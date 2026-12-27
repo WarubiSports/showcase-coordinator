@@ -88,12 +88,12 @@ export default function PlayersPage() {
     }
   }
 
-  const handleUpdateScores = async (id: string, scores: Partial<Player>) => {
+  const handleUpdateScores = async (id: string, scores: Partial<Player>, expected: Partial<Player>) => {
     try {
-      await updatePlayer(id, scores)
+      await updatePlayer(id, scores, expected)
       toast.success('Scores updated')
-    } catch {
-      toast.error('Failed to update scores')
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Failed to update scores')
     }
   }
 

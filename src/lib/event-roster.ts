@@ -37,3 +37,15 @@ export const isOnRoster = async (db: Db, eventId: string, playerId: string): Pro
   const error = invited.error ?? direct.error
   return { onRoster: !error && !!(invited.data?.length || direct.data?.length), error }
 }
+
+// Did the player get another shirt number since the tester's page was loaded? Testers find players by number, so a
+// value or note entered under the old number may be meant for whoever wears it now. No number on the page: no doubt.
+export const shirtChanged = async (db: Db, playerId: string, shown: unknown): Promise<{ changed: boolean; error: DbError }> => {
+  if (typeof shown !== 'number') return { changed: false, error: null }
+  const { data, error } = await db.from('showcase_players').select('jersey_number').eq('id', playerId).maybeSingle()
+  return { changed: !error && data?.jersey_number !== shown, error }
+}
+export const SHIRT_CHANGED = {
+  error: 'shirt_changed',
+  message: 'Die Trikotnummer wurde inzwischen geändert. Bitte prüfen, ob es der richtige Spieler ist, und nochmal speichern.',
+}

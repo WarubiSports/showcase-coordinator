@@ -8,7 +8,7 @@ interface EvaluationPanelProps {
   playerId: string
   scout: string | null
   entries: EvaluationEntry[]
-  onSave: (playerId: string, note: EvaluationInput, expectedVersion: number) => Promise<void>
+  onSave: (playerId: string, note: EvaluationInput, expectedVersion: number) => Promise<number>
   onDirtyChange?: (dirty: boolean) => void
 }
 

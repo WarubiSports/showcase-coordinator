@@ -3,7 +3,7 @@ import { createAdminClient } from '@/lib/supabase-admin'
 import { adminOrStaffAuth } from '@/lib/staff-auth'
 import { dbError } from '@/lib/invite-db'
 import { isSameOriginJsonRequest } from '@/lib/admin-db-core'
-import { isOnRoster, loadRoster } from '@/lib/event-roster'
+import { SHIRT_CHANGED, isOnRoster, loadRoster, shirtChanged } from '@/lib/event-roster'
 import { photoVersions } from '@/lib/checkin-photo'
 import { TEST_FIELDS, isTestsMigrationPending, parseExpected, parseTestValues, sortRoster, toTestPlayer } from '@/lib/selection-tests'
 
@@ -70,6 +70,9 @@ export async function PATCH(req: NextRequest) {
   const { onRoster, error: rosterError } = await isOnRoster(db, eventId, playerId)
   if (rosterError) return dbError(rosterError.message)
   if (!onRoster) return NextResponse.json({ error: 'Spieler ist nicht im Kader dieses Events' }, { status: 404 })
+  const shirt = await shirtChanged(db, playerId, body?.shirt)
+  if (shirt.error) return dbError(shirt.error.message)
+  if (shirt.changed) return NextResponse.json(SHIRT_CHANGED, { status: 409 })
 
   // One statement, and only while each changed field still holds the value the client saw (two testers on one
   // attempt never overwrite each other unseen). Before the migration the new columns are missing, so it fails as a

@@ -375,6 +375,19 @@ test('PATCH: a player who signed up without an invite is saved like the others',
   assert.equal(elsewhere.status, 404, 'only under the event they signed up for')
 })
 
+test('PATCH: a player who wears another number by now is a 409 before anything is written', async () => {
+  const db = fakeDb()
+  const save = (playerId, shirt) => patch(routeWith(db), { eventId: EVENT, playerId, shirt, values: { agility_2: 2.4 }, expected: { agility_2: null } })
+  const res = await save(P1, 7)
+  assert.equal(res.status, 409)
+  const body = await res.json()
+  assert.equal(body.error, 'shirt_changed')
+  assert.match(body.message, /Trikotnummer/)
+  assert.equal(db.players[P1].agility_2, undefined)
+  assert.equal((await save(P1, 10)).status, 200)
+  assert.equal((await save(DIRECT, null)).status, 200, 'no number on the page yet: nothing to mix up')
+})
+
 test('PATCH: a value changed by someone else in between is a 409 with the stored values, and nothing is written', async () => {
   const db = fakeDb()
   const route = routeWith(db)

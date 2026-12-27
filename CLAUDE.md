@@ -86,6 +86,7 @@ This app now uses the shared Supabase project `umblyhwumtadlvgccdwg` (migrated f
 
 ## Check-in photos
 Private bucket `showcase-checkin` on Warubi Core, path `<event_id>/<player_id>.jpg`, no storage policy: only the server (service role) reads or writes it. Photos are served through `/api/organizer/[slug]/players/[id]/photo` (organizer key) and `/api/admin/invites/photo` (staff or admin login). The players are minors: never make the bucket public and never hand out storage links.
+The organizer link's key opens these photos: the organizer page loads no Sentry or PostHog, and the server's Sentry events have the key blanked (`src/lib/private-link.ts`).
 
 ## Hook Pattern
 Data hooks follow `use-tasks.ts`: Supabase fetch with joins, filter support, CRUD methods, activity logging on writes.

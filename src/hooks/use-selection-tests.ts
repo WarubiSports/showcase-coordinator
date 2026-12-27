@@ -21,6 +21,9 @@ const call = async <T,>(url: string, init?: RequestInit): Promise<T> => {
   return body as T
 }
 
+// The player wears another number than the page shows; the message asks to check who is meant
+export class ShirtChangedError extends Error {}
+
 // The Kader of one event with its test values; each save writes one field of one player
 export const useSelectionTests = (eventId: string | undefined) => {
   const [players, setPlayers] = useState<SelectionTestPlayer[]>([])
@@ -63,23 +66,26 @@ export const useSelectionTests = (eventId: string | undefined) => {
   // (someone else changed it) throws the stored value.
   const saveScore = async (playerId: string, field: TestField, value: number | null, onScreen: number | null): Promise<SaveOutcome> => {
     if (!eventId) throw new Error('Kein Event ausgewählt')
+    const shirt = players.find((p) => p.id === playerId)?.jersey_number
     const setField = (v: number | null) => setPlayers((prev) => prev.map((p) => (p.id === playerId ? { ...p, [field]: v } : p)))
     const settled = await queue.run(`${playerId}:${field}`, onScreen, async (expected) => {
       const res = await fetch('/api/admin/invites/tests', {
         method: 'PATCH',
         cache: 'no-store',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ eventId, playerId, values: { [field]: value }, expected: { [field]: expected } }),
+        body: JSON.stringify({ eventId, playerId, shirt, values: { [field]: value }, expected: { [field]: expected } }),
       })
       const body = await res.json().catch(() => ({}))
       if (res.status === 409 && body.current) {
         const current = (body.current as SelectionTestPlayer)[field]
         return { stored: current, conflict: current !== value }
       }
+      if (body.error === 'shirt_changed') throw new ShirtChangedError(body.message)
       if (!res.ok) throw new Error(String(body.message || body.error || `Anfrage fehlgeschlagen (${res.status})`))
       return { stored: (body as SelectionTestPlayer)[field], conflict: false }
     })
     if (settled.ok) setField(settled.result.stored)
+    if (!settled.ok && settled.error instanceof ShirtChangedError) fetchRoster()
     if (!settled.latest) return 'stale'
     if (!settled.ok) throw settled.error
     if (settled.result.conflict) throw new ScoreConflictError(settled.result.stored)

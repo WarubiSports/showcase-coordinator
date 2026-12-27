@@ -68,11 +68,13 @@ export function usePlayers(eventId: string | undefined, filters?: PlayerFilters)
 
   const updatePlayer = async (
     id: string,
-    updates: Partial<Omit<Player, 'id' | 'created_at'>>
+    updates: Partial<Omit<Player, 'id' | 'created_at'>>,
+    // What the page showed; the save is refused when someone else changed it since
+    expected?: Partial<Player>
   ) => {
     const data = await adminFetch<Player>(`/api/admin/players/${id}`, {
       method: 'PATCH',
-      body: JSON.stringify(updates),
+      body: JSON.stringify({ ...updates, expected }),
     })
 
     setPlayers((prev) =>

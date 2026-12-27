@@ -1,13 +1,15 @@
 'use client'
 
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Check, Loader2 } from 'lucide-react'
+import { ChangedElsewhere } from '@/components/organizer/types'
 import { parseShirtNumber } from '@/lib/checkin'
 
 interface ShirtNumberProps {
   name: string
   value: number | null
-  onSave: (value: number | null) => Promise<void>
+  // seen: the number on the screen before
+  onSave: (value: number | null, seen: number | null) => Promise<void>
 }
 
 const shown = (v: number | null) => (v === null ? '' : String(v))
@@ -19,6 +21,8 @@ export const ShirtNumber = ({ name, value, onSave }: ShirtNumberProps) => {
   const [stored, setStored] = useState(value)
   const [state, setState] = useState<'idle' | 'saving' | 'saved'>('idle')
   const [error, setError] = useState<string | null>(null)
+  // The number on the screen when the typing began; undefined while nothing is typed
+  const before = useRef<number | null | undefined>(undefined)
   if (stored !== value) {
     // changed on the server (a save here, or a refresh): follow it unless something else is being typed
     if (typed === shown(stored)) setTyped(shown(value))
@@ -29,17 +33,24 @@ export const ShirtNumber = ({ name, value, onSave }: ShirtNumberProps) => {
     const parsed = parseShirtNumber(typed)
     if ('error' in parsed) return setError(parsed.error)
     if (parsed.value === value) {
+      before.current = undefined
       setTyped(shown(value))
       return setError(null)
     }
     setState('saving')
     setError(null)
     try {
-      await onSave(parsed.value)
+      await onSave(parsed.value, before.current === undefined ? value : before.current)
+      before.current = undefined
       setTyped(shown(parsed.value))
       setState('saved')
     } catch (err) {
       setState('idle')
+      if (err instanceof ChangedElsewhere) {
+        before.current = undefined
+        setTyped(shown(err.current.jersey_number ?? null))
+        return setError('Another phone changed this number. Please check.')
+      }
       setError(err instanceof Error ? err.message : 'Not saved. Please try again.')
     }
   }
@@ -60,6 +71,7 @@ export const ShirtNumber = ({ name, value, onSave }: ShirtNumberProps) => {
             value={typed}
             readOnly={state === 'saving'}
             onChange={(e) => {
+              if (before.current === undefined) before.current = value
               setTyped(e.target.value)
               setState('idle')
             }}

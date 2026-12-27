@@ -5,6 +5,7 @@ import vm from 'node:vm'
 import { test } from 'node:test'
 import ts from 'typescript'
 import * as checkin from '../src/lib/checkin.ts'
+import { isOrganizerPage, withoutLinkKey } from '../src/lib/private-link.ts'
 
 const require = createRequire(import.meta.url)
 const nextServer = require('next/server')
@@ -32,7 +33,12 @@ const BOYS = 'aaaaaaaa-1111-4111-8111-111111111111'
 const GIRLS = 'aaaaaaaa-2222-4222-8222-222222222222'
 const OTHER = 'aaaaaaaa-3333-4333-8333-333333333333'
 const id = (n) => `bbbbbbbb-0000-4000-8000-00000000000${n}`
-const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3])
+// The parts of a JPEG as a browser writes them: marker, length, content. EXIF stands for what a phone camera adds.
+const part = (marker, ...content) => [0xff, marker, 0, content.length + 2, ...content]
+const [APP0, FRAME, SCAN] = [part(0xe0, 1, 2, 3), part(0xc0, 8, 0, 1, 0, 1), [...part(0xda, 1, 1), 0x11, 0x22, 0xff, 0xd9]]
+const EXIF = part(0xe1, ...Buffer.from('Exif GPS here'))
+const JPEG = new Uint8Array([0xff, 0xd8, ...APP0, ...FRAME, ...SCAN])
+const PHONE_JPEG = new Uint8Array([0xff, 0xd8, ...EXIF, ...APP0, ...part(0xed, 9), ...FRAME, ...part(0xfe, 7), ...SCAN])
 
 const world = ({ storageDown = false } = {}) => {
   const tables = {
@@ -52,6 +58,7 @@ const world = ({ storageDown = false } = {}) => {
   }
   const files = new Map()
   const storageCalls = []
+  const hooks = {}
   const query = (table) => {
     const filters = []
     let update = null
@@ -61,7 +68,10 @@ const world = ({ storageDown = false } = {}) => {
     const run = () => {
       let rows = tables[table].filter((r) => filters.every((f) => f(r)))
       if (update) rows.forEach((r) => Object.assign(r, update))
-      if (remove) tables[table] = tables[table].filter((r) => !rows.includes(r))
+      if (remove) {
+        tables[table] = tables[table].filter((r) => !rows.includes(r))
+        hooks.onDelete?.()
+      }
       if (columns.includes('player:showcase_players(')) rows = rows.map((r) => ({ player_id: r.player_id, player: tables.showcase_players.find((p) => p.id === r.player_id) ?? null }))
       const data = rows.map((r) => ({ ...r }))
       return { data: single ? data[0] ?? null : data, error: null }
@@ -72,6 +82,7 @@ const world = ({ storageDown = false } = {}) => {
       delete: () => { remove = true; return chain },
       eq: (c, v) => { filters.push((r) => r[c] === v); return chain },
       neq: (c, v) => { filters.push((r) => r[c] !== v); return chain },
+      is: (c, v) => { filters.push((r) => (r[c] ?? null) === v); return chain },
       in: (c, list) => { filters.push((r) => list.includes(r[c])); return chain },
       not: (c) => { filters.push((r) => r[c] !== null); return chain },
       or: (expr) => { assert.equal(expr, 'created_by.is.null,created_by.neq.invite'); filters.push((r) => r.created_by !== 'invite'); return chain },
@@ -91,7 +102,7 @@ const world = ({ storageDown = false } = {}) => {
         if (storageDown) return { list: down, upload: down, download: down, remove: down }
         return {
           list: async (folder) => ({ data: [...files].filter(([p]) => p.startsWith(`${folder}/`)).map(([p, f]) => ({ name: p.split('/')[1], updated_at: f.at })), error: null }),
-          upload: async (path, bytes, options) => { storageCalls.push({ path, options }); files.set(path, { bytes, at: `v${storageCalls.length}` }); return { data: {}, error: null } },
+          upload: async (path, bytes, options) => { await hooks.onUpload?.(); storageCalls.push({ path, options }); files.set(path, { bytes, at: `v${storageCalls.length}` }); return { data: {}, error: null } },
           download: async (path) => (files.has(path) ? { data: new Blob([files.get(path).bytes]), error: null } : { data: null, error: { message: 'not found' } }),
           remove: async (paths) => { paths.forEach((p) => files.delete(p)); return { data: [], error: null } },
         }
@@ -105,14 +116,14 @@ const world = ({ storageDown = false } = {}) => {
   })
   const photo = loadSource('../src/lib/checkin-photo.ts', { 'next/server': nextServer })
   const roster = loadSource('../src/lib/event-roster.ts', {})
-  const access = loadSource('../src/lib/organizer-player.ts', { 'next/server': nextServer, '@/lib/supabase-admin': admin, '@/lib/organizer-link': link, '@/lib/checkin': checkin })
-  const shared = { 'next/server': nextServer, '@/lib/organizer-player': access, '@/lib/checkin': checkin, '@/lib/checkin-photo': photo }
-  return {
-    tables, files, storageCalls, client, roster, key: link.organizerKey('camp-boys'),
+  const access = loadSource('../src/lib/organizer-player.ts', { 'next/server': nextServer, '@/lib/supabase-admin': admin, '@/lib/organizer-link': link, '@/lib/event-roster': roster, '@/lib/checkin': checkin })
+  const shared = { 'next/server': nextServer, '@/lib/organizer-player': access, '@/lib/checkin': checkin, '@/lib/checkin-photo': photo, '@/lib/event-roster': roster }
+  return Object.assign(hooks, {
+    files, storageCalls, tables, client, roster, link, photo, key: link.organizerKey('camp-boys'),
     player: loadSource('../src/app/api/organizer/[slug]/players/[id]/route.ts', shared),
     photoRoute: loadSource('../src/app/api/organizer/[slug]/players/[id]/photo/route.ts', shared),
     list: loadSource('../src/app/api/organizer/[slug]/route.ts', {
-      'next/server': nextServer, '@/lib/supabase-admin': admin, '@/lib/organizer-link': link, '@/lib/checkin-photo': photo,
+      'next/server': nextServer, '@/lib/supabase-admin': admin, '@/lib/organizer-link': link, '@/lib/checkin-photo': photo, '@/lib/event-roster': roster,
       '@/lib/event-overrides': { getEventOverride: () => ({}) },
     }),
     adminPlayer: loadSource('../src/app/api/admin/players/[id]/route.ts', {
@@ -124,18 +135,34 @@ const world = ({ storageDown = false } = {}) => {
         adminOrStaffAuth: async (req) => ({ denied: req.headers.get('authorization') === 'ok' ? null : nextServer.NextResponse.json({}, { status: 401 }), staff: null }),
       },
     }),
-  }
+  })
 }
 
 const ORIGIN = 'https://coordinator.example'
 const call = (handler, playerId, key, init = {}, slug = 'camp-boys') =>
   handler(new nextServer.NextRequest(`${ORIGIN}/api/organizer/${slug}/players/${playerId}?key=${key}`, init), { params: Promise.resolve({ slug, id: playerId }) })
-const patch = (w, playerId, body, key = w.key) => call(w.player.PATCH, playerId, key, { method: 'PATCH', body: JSON.stringify(body) })
-const post = (w, playerId, bytes, key = w.key) => call(w.photoRoute.POST, playerId, key, { method: 'POST', body: bytes })
+// Sends a change as the page does, with what the list shows now, unless the test says what was seen
+const patch = (w, playerId, body, key = w.key, seen = undefined) => {
+  const row = w.tables.showcase_players.find((p) => p.id === playerId) ?? {}
+  const shown = Object.fromEntries(Object.keys(body).map((k) => [k, row[k] ?? null]))
+  return call(w.player.PATCH, playerId, key, { method: 'PATCH', body: JSON.stringify({ ...body, seen: seen ?? shown }) })
+}
+const versionOf = (w, playerId) => [...w.files].find(([p]) => p.endsWith(`/${playerId}.jpg`))?.[1].at ?? ''
+const post = (w, playerId, bytes, key = w.key, seen = versionOf(w, playerId)) => call(w.photoRoute.POST, playerId, `${key}&seen=${seen}`, { method: 'POST', body: bytes })
+const remove = (w, playerId, seen = versionOf(w, playerId)) => call(w.photoRoute.DELETE, playerId, `${w.key}&seen=${seen}`, { method: 'DELETE' })
+const list = async (w, slug = 'camp-boys') =>
+  (await w.list.GET(new nextServer.NextRequest(`${ORIGIN}/api/organizer/${slug}?key=${w.link.organizerKey(slug)}`), { params: Promise.resolve({ slug }) })).json()
+const del = (w, playerId) =>
+  w.adminPlayer.DELETE(new nextServer.NextRequest(`${ORIGIN}/api/admin/players/${playerId}`, { method: 'DELETE' }), { params: Promise.resolve({ id: playerId }) })
 
 test('what the private link may change: paid, shirt number and a complete parent contact, nothing else', () => {
-  const ok = (body, values) => assert.deepEqual(checkin.parseCheckinUpdate(body), { values })
-  const no = (body) => assert.ok('error' in checkin.parseCheckinUpdate(body), JSON.stringify(body))
+  const seen = { payment_status: 'pending', jersey_number: null, parent_name: null, parent_email: null, parent_phone: null }
+  const ok = (body, values) => {
+    const parsed = checkin.parseCheckinUpdate({ ...body, seen })
+    assert.deepEqual(parsed.values, values)
+    assert.deepEqual(Object.keys(parsed.seen).sort(), Object.keys(values).sort())
+  }
+  const no = (body) => assert.ok('error' in checkin.parseCheckinUpdate(body && !Array.isArray(body) && typeof body === 'object' ? { ...body, seen } : body), JSON.stringify(body))
   ok({ payment_status: 'paid' }, { payment_status: 'paid' })
   ok({ jersey_number: 0 }, { jersey_number: 0 })
   ok({ jersey_number: null }, { jersey_number: null })
@@ -145,6 +172,10 @@ test('what the private link may change: paid, shirt number and a complete parent
     { jersey_number: 100 }, { jersey_number: -1 }, { jersey_number: 1.5 }, { jersey_number: '7' },
     { parent_email: 'a@example.test' }, { parent_name: 'A' }, { parent_name: 'A', parent_email: 'nope' }, { parent_name: ' ', parent_email: 'a@example.test' },
     { parent_phone: '1' }, { parent_name: 'A', parent_email: 'a@example.test', parent_phone: '1'.repeat(41) }, { parent_name: 'A'.repeat(121), parent_email: 'a@example.test' }]) no(body)
+  // Without what the phone showed only the paid toggle works (a page opened before the release sends it that way)
+  assert.deepEqual(checkin.parseCheckinUpdate({ payment_status: 'paid' }), { values: { payment_status: 'paid' }, seen: {} })
+  assert.ok('error' in checkin.parseCheckinUpdate({ jersey_number: 7 }))
+  assert.ok('error' in checkin.parseCheckinUpdate({ parent_name: 'A', parent_email: 'a@example.test', seen: { parent_name: null } }))
 })
 
 test('typed shirt numbers, the counts above the list and numbers given out twice', () => {
@@ -176,6 +207,7 @@ test('the private link reaches only its own events: wrong key, foreign player an
     assert.equal((await call(w.photoRoute.GET, id(1), key)).status, 403)
     assert.equal((await call(w.photoRoute.DELETE, id(1), key, { method: 'DELETE' })).status, 403)
   }
+  assert.equal((await list(w, 'other')).events[0].players.map((p) => p.name).join(), 'Test Four', 'a declined invite is not on the list')
   for (const foreign of [id(4), id(9), 'x', '../secret']) {
     assert.equal((await patch(w, foreign, { payment_status: 'paid' })).status, 404)
     assert.equal((await post(w, foreign, JPEG)).status, 404)
@@ -204,6 +236,66 @@ test('check-in: shirt number once per day, parent contact and paid are saved; ot
   assert.equal(row(2).name, 'Test Two')
 })
 
+test('two phones: a change made on an old screen is refused with the stored value; the same change twice is fine', async () => {
+  const w = world()
+  const row = (n) => w.tables.showcase_players.find((p) => p.id === id(n))
+  const empty = { parent_name: null, parent_email: null, parent_phone: null }
+  const first = { parent_name: 'Parent Two', parent_email: 'p2@example.test', parent_phone: '555 1' }
+  assert.equal((await patch(w, id(2), first, w.key, empty)).status, 200)
+  assert.equal((await patch(w, id(2), first, w.key, empty)).status, 200, 'sent again because the answer got lost')
+  let res = await patch(w, id(2), { ...first, parent_phone: '' }, w.key, empty)
+  assert.equal(res.status, 409)
+  assert.equal((await res.json()).current.parent_phone, '555 1')
+  assert.equal(row(2).parent_phone, '555 1')
+  res = await patch(w, id(1), { jersey_number: 9 }, w.key, { jersey_number: null })
+  assert.deepEqual([res.status, (await res.json()).current.jersey_number, row(1).jersey_number], [409, 7, 7])
+  assert.equal((await patch(w, id(1), { jersey_number: null }, w.key, { jersey_number: 7 })).status, 200)
+  assert.equal(row(1).jersey_number, null)
+})
+
+test('two phones: a newer photo is neither replaced nor removed by an old screen', async () => {
+  const w = world()
+  await post(w, id(1), JPEG)
+  let res = await post(w, id(1), JPEG, w.key, '')
+  assert.deepEqual([res.status, (await res.json()).current], [409, { photo: 'v1' }])
+  assert.equal((await post(w, id(1), JPEG, w.key, 'v1')).status, 200)
+  res = await remove(w, id(1), 'v1')
+  assert.deepEqual([res.status, (await res.json()).current], [409, { photo: 'v2' }])
+  assert.equal(w.files.size, 1)
+  assert.equal((await remove(w, id(1), 'v2')).status, 200)
+  assert.equal((await remove(w, id(1), 'v2')).status, 200, 'removing twice is fine')
+})
+
+test('a photo keeps the picture and loses what the phone wrote into it', async () => {
+  const w = world()
+  assert.deepEqual([...w.photo.plainJpeg(JPEG)], [...JPEG], 'a browser photo stays as it is')
+  assert.deepEqual([...w.photo.plainJpeg(PHONE_JPEG)], [...JPEG])
+  for (const cut of [0, 1, 3, 8, JPEG.length - SCAN.length]) assert.equal(w.photo.plainJpeg(JPEG.slice(0, cut)), null, `cut after ${cut}`)
+  assert.equal(w.photo.plainJpeg(new Uint8Array([0xff, 0xd8, ...APP0, ...SCAN])), null, 'no picture in it')
+  assert.equal((await post(w, id(1), PHONE_JPEG)).status, 200)
+  assert.ok(!Buffer.from([...w.files.values()][0].bytes).includes('Exif'))
+})
+
+test('the key of the private link stays out of error reports and page statistics', () => {
+  assert.ok(isOrganizerPage('/event/camp-boys/organizer') && isOrganizerPage('/event/camp-boys/organizer/'))
+  for (const p of ['/', '/event/camp-boys', '/event/camp-boys/organizer/x', '/invites/tests']) assert.ok(!isOrganizerPage(p), p)
+  const loop = {}
+  loop.self = loop
+  const event = {
+    request: { url: 'https://c.example/api/organizer/x?key=SECRET-1_a&v=2', query_string: 'v=2&key=SECRET-1_a' },
+    spans: [{ data: { 'http.query': '?key=SECRET-1_a', url: 'https://c.example/?next=%3Fkey%3DSECRET-1_a' } }], monkey: 'key', sdkProcessingMetadata: loop,
+  }
+  const clean = withoutLinkKey(event)
+  assert.equal(clean.sdkProcessingMetadata, loop)
+  assert.ok(!JSON.stringify({ ...clean, sdkProcessingMetadata: null }).includes('SECRET'))
+  assert.equal(clean.request.url, 'https://c.example/api/organizer/x?key=removed&v=2')
+  for (const file of ['sentry.server.config.ts', 'sentry.edge.config.ts']) {
+    const source = readFileSync(new URL(`../${file}`, import.meta.url), 'utf8')
+    assert.match(source, /beforeSend: withoutLinkKey,\s+beforeSendTransaction: withoutLinkKey/)
+  }
+  assert.match(readFileSync(new URL('../instrumentation-client.ts', import.meta.url), 'utf8'), /enabled: isMeasured &&[\s\S]+if \(isMeasured && posthogKey\)/)
+})
+
 test('photo: saved in the private folder, served only with the key or a staff login, replaced and removed', async () => {
   const w = world()
   const staff = (event, player, headers = { authorization: 'ok' }) =>
@@ -218,7 +310,7 @@ test('photo: saved in the private folder, served only with the key or a staff lo
   res = await call(w.photoRoute.GET, id(1), w.key)
   assert.equal(res.status, 200)
   assert.equal(res.headers.get('content-type'), 'image/jpeg')
-  assert.match(res.headers.get('cache-control'), /^private/)
+  assert.equal(res.headers.get('cache-control'), 'private, no-store')
   assert.deepEqual([...new Uint8Array(await res.arrayBuffer())], [...JPEG])
 
   assert.equal((await staff(BOYS, id(1), {})).status, 401)
@@ -227,36 +319,48 @@ test('photo: saved in the private folder, served only with the key or a staff lo
   assert.equal((await staff(BOYS, id(2))).status, 404, 'no photo yet')
   assert.equal((await staff(BOYS, 'x')).status, 400)
 
-  const list = await (await w.list.GET(new nextServer.NextRequest(`${ORIGIN}/api/organizer/camp-boys?key=${w.key}`), { params: Promise.resolve({ slug: 'camp-boys' }) })).json()
-  assert.deepEqual(list.events.map((e) => e.players.map((p) => [p.name, p.photo])), [[['Test One', 'v1'], ['Test Two', null]], [['Test Three', null]]])
+  const shown = await list(w)
+  assert.deepEqual(shown.events.map((e) => e.players.map((p) => [p.name, p.photo])), [[['Test One', 'v1'], ['Test Two', null]], [['Test Three', null]]])
 
-  assert.equal(list.photosFailed, false)
+  assert.equal(shown.photosFailed, false)
 
   assert.deepEqual(await (await post(w, id(1), JPEG)).json(), { photo: 'v2' })
   assert.equal(w.files.size, 1, 'a retake replaces the photo')
-  assert.equal((await call(w.photoRoute.DELETE, id(1), w.key, { method: 'DELETE' })).status, 200)
+  assert.equal((await remove(w, id(1))).status, 200)
   assert.equal(w.files.size, 0)
   assert.equal((await call(w.photoRoute.GET, id(1), w.key)).status, 404)
 })
 
 test('when the photo folder does not answer, the list still loads and says so', async () => {
   const w = world({ storageDown: true })
-  const list = await (await w.list.GET(new nextServer.NextRequest(`${ORIGIN}/api/organizer/camp-boys?key=${w.key}`), { params: Promise.resolve({ slug: 'camp-boys' }) })).json()
-  assert.equal(list.photosFailed, true)
-  assert.equal(list.events[0].players.length, 2)
+  const shown = await list(w)
+  assert.equal(shown.photosFailed, true)
+  assert.equal(shown.events[0].players.length, 2)
   assert.equal((await post(w, id(1), JPEG)).status, 500)
 })
 
 test('deleting a player: the photo goes first, and if it cannot be removed nothing is deleted', async () => {
-  const del = (w) => w.adminPlayer.DELETE(new nextServer.NextRequest(`${ORIGIN}/api/admin/players/${id(1)}`, { method: 'DELETE' }), { params: Promise.resolve({ id: id(1) }) })
   const w = world()
   await post(w, id(1), JPEG)
-  assert.equal((await del(w)).status, 200)
+  assert.equal((await del(w, id(1))).status, 200)
   assert.equal(w.files.size, 0)
   assert.ok(!w.tables.showcase_players.some((p) => p.id === id(1)))
   const down = world({ storageDown: true })
-  assert.equal((await del(down)).status, 500)
+  assert.equal((await del(down, id(1))).status, 500)
   assert.ok(down.tables.showcase_players.some((p) => p.id === id(1)))
+})
+
+test('a player deleted while a photo is on its way leaves no photo behind, whichever ends first', async () => {
+  // the upload is stored after the player is gone
+  const late = world()
+  late.onUpload = () => del(late, id(1))
+  assert.equal((await post(late, id(1), JPEG)).status, 404)
+  assert.equal(late.files.size, 0)
+  // the photo is stored between the two steps of the delete
+  const between = world()
+  between.onDelete = () => between.files.set(`${BOYS}/${id(1)}.jpg`, { bytes: JPEG, at: 'v9' })
+  assert.equal((await del(between, id(1))).status, 200)
+  assert.equal(between.files.size, 0)
 })
 
 test('the photo folder is private, small photos only, and opens to nobody but the server', () => {

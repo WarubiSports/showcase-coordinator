@@ -1,14 +1,18 @@
 import * as Sentry from "@sentry/nextjs";
 import posthog from "posthog-js";
+import { isOrganizerPage } from "./src/lib/private-link";
 
 const isProduction = process.env.NODE_ENV === "production";
+// The organizer's private page is not measured or recorded at all: its address holds the key to minors' photos.
+// Nothing in the app links to it, so it is always a page load of its own.
+const isMeasured = isProduction && typeof window !== "undefined" && !isOrganizerPage(window.location.pathname);
 const sentryDsn = process.env.NEXT_PUBLIC_SENTRY_DSN;
 const posthogKey = process.env.NEXT_PUBLIC_POSTHOG_KEY || 'phc_ye5SfajjJFkrj8C8cExzZG34ft4Xha8LjNiHc6RYaavL';
 const posthogHost = process.env.NEXT_PUBLIC_POSTHOG_HOST || "https://us.i.posthog.com";
 
 Sentry.init({
   dsn: sentryDsn,
-  enabled: isProduction && Boolean(sentryDsn),
+  enabled: isMeasured && Boolean(sentryDsn),
   tracesSampleRate: 0.1,
   replaysSessionSampleRate: 0.05,
   replaysOnErrorSampleRate: 1.0,
@@ -20,7 +24,7 @@ Sentry.init({
   ],
 });
 
-if (isProduction && posthogKey && typeof window !== "undefined") {
+if (isMeasured && posthogKey) {
   posthog.init(posthogKey, {
     api_host: posthogHost,
     person_profiles: "identified_only",

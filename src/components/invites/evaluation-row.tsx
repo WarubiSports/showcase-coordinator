@@ -16,7 +16,7 @@ interface EvaluationRowProps {
   entries: EvaluationEntry[]
   open: boolean
   onToggle: () => void
-  onSave: (playerId: string, note: EvaluationInput, expectedVersion: number) => Promise<void>
+  onSave: (playerId: string, note: EvaluationInput, expectedVersion: number) => Promise<number>
   // Tells the page which players hold an unsaved evaluation, so the bar can warn from every station
   onUnsavedChange: (playerId: string, unsaved: boolean) => void
 }

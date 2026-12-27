@@ -27,18 +27,40 @@ export const photoResponse = async (db: Db, eventId: string, playerId: string): 
   const { data, error } = await db.storage.from(BUCKET).download(pathOf(eventId, playerId))
   if (error || !data) return NextResponse.json({ error: 'No photo' }, { status: 404, headers: { 'Cache-Control': 'no-store' } })
   return new NextResponse(await data.arrayBuffer(), {
-    headers: { 'Content-Type': 'image/jpeg', 'Cache-Control': 'private, max-age=3600', 'X-Content-Type-Options': 'nosniff' },
+    headers: { 'Content-Type': 'image/jpeg', 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' },
   })
 }
 
-const isJpeg = (b: Uint8Array) => b.length > 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff
+// What a phone writes into a JPEG besides the picture: Exif and XMP (place, device, time), IPTC, comments. The colour
+// profile (E2) and Adobe's colour marker (EE) belong to the picture.
+const isExtra = (marker: number) => marker === 0xfe || (marker >= 0xe1 && marker <= 0xef && marker !== 0xe2 && marker !== 0xee)
+const isFrame = (marker: number) => marker >= 0xc0 && marker <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marker)
 
-// The page sends a small JPEG it drew itself (so no camera location data comes along); anything else is refused
+// The JPEG without those extras; null when it is not a JPEG that holds a picture
+export const plainJpeg = (b: Uint8Array): Uint8Array | null => {
+  if (b[0] !== 0xff || b[1] !== 0xd8) return null
+  const parts = [b.subarray(0, 2)]
+  let hasFrame = false
+  for (let at = 2; at + 4 <= b.length && b[at] === 0xff; ) {
+    const marker = b[at + 1]
+    const length = (b[at + 2] << 8) | b[at + 3]
+    const end = at + 2 + length
+    if (length < 2 || end > b.length) return null
+    if (marker === 0xda) return hasFrame ? new Uint8Array(Buffer.concat([...parts, b.subarray(at)])) : null
+    hasFrame ||= isFrame(marker)
+    if (!isExtra(marker)) parts.push(b.subarray(at, end))
+    at = end
+  }
+  return null
+}
+
+// The page sends a small JPEG it drew itself; whatever else a caller sends is refused or stripped here
 export const readPhoto = async (req: NextRequest): Promise<{ bytes: Uint8Array } | { error: string; status: number }> => {
   if (Number(req.headers.get('content-length') ?? 0) > MAX_PHOTO_BYTES) return { error: 'The photo is too large', status: 413 }
   const bytes = new Uint8Array(await req.arrayBuffer())
   if (bytes.length > MAX_PHOTO_BYTES) return { error: 'The photo is too large', status: 413 }
-  return isJpeg(bytes) ? { bytes } : { error: 'Please send a photo', status: 400 }
+  const plain = plainJpeg(bytes)
+  return plain ? { bytes: plain } : { error: 'Please send a photo', status: 400 }
 }
 
 export const savePhoto = (db: Db, eventId: string, playerId: string, bytes: Uint8Array) =>
