@@ -34,7 +34,7 @@ const OTHER = 'aaaaaaaa-3333-4333-8333-333333333333'
 const id = (n) => `bbbbbbbb-0000-4000-8000-00000000000${n}`
 const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3])
 
-const world = () => {
+const world = ({ storageDown = false } = {}) => {
   const tables = {
     showcase_events: [
       { id: BOYS, slug: 'camp-boys', start_date: '2026-12-29' }, { id: GIRLS, slug: 'camp-girls', start_date: '2026-12-30' }, { id: OTHER, slug: 'other', start_date: '2026-12-31' },
@@ -55,11 +55,13 @@ const world = () => {
   const query = (table) => {
     const filters = []
     let update = null
+    let remove = false
     let columns = '*'
     let single = false
     const run = () => {
       let rows = tables[table].filter((r) => filters.every((f) => f(r)))
       if (update) rows.forEach((r) => Object.assign(r, update))
+      if (remove) tables[table] = tables[table].filter((r) => !rows.includes(r))
       if (columns.includes('player:showcase_players(')) rows = rows.map((r) => ({ player_id: r.player_id, player: tables.showcase_players.find((p) => p.id === r.player_id) ?? null }))
       const data = rows.map((r) => ({ ...r }))
       return { data: single ? data[0] ?? null : data, error: null }
@@ -67,6 +69,7 @@ const world = () => {
     const chain = {
       select: (c) => { columns = c; return chain },
       update: (v) => { update = v; return chain },
+      delete: () => { remove = true; return chain },
       eq: (c, v) => { filters.push((r) => r[c] === v); return chain },
       neq: (c, v) => { filters.push((r) => r[c] !== v); return chain },
       in: (c, list) => { filters.push((r) => list.includes(r[c])); return chain },
@@ -84,6 +87,8 @@ const world = () => {
     storage: {
       from(bucket) {
         assert.equal(bucket, 'showcase-checkin')
+        const down = async () => ({ data: null, error: { message: 'storage down' } })
+        if (storageDown) return { list: down, upload: down, download: down, remove: down }
         return {
           list: async (folder) => ({ data: [...files].filter(([p]) => p.startsWith(`${folder}/`)).map(([p, f]) => ({ name: p.split('/')[1], updated_at: f.at })), error: null }),
           upload: async (path, bytes, options) => { storageCalls.push({ path, options }); files.set(path, { bytes, at: `v${storageCalls.length}` }); return { data: {}, error: null } },
@@ -109,6 +114,9 @@ const world = () => {
     list: loadSource('../src/app/api/organizer/[slug]/route.ts', {
       'next/server': nextServer, '@/lib/supabase-admin': admin, '@/lib/organizer-link': link, '@/lib/checkin-photo': photo,
       '@/lib/event-overrides': { getEventOverride: () => ({}) },
+    }),
+    adminPlayer: loadSource('../src/app/api/admin/players/[id]/route.ts', {
+      'next/server': nextServer, '@/lib/supabase-admin': admin, '@/lib/admin-auth': { adminAuthError: () => null }, '@/lib/checkin-photo': photo,
     }),
     staffPhoto: loadSource('../src/app/api/admin/invites/photo/route.ts', {
       'next/server': nextServer, '@/lib/supabase-admin': admin, '@/lib/event-roster': roster, '@/lib/checkin-photo': photo, '@/lib/checkin': checkin,
@@ -136,7 +144,7 @@ test('what the private link may change: paid, shirt number and a complete parent
   for (const body of [null, [], {}, 'x', { name: 'New name' }, { payment_status: 'paid', email: 'x@example.test' }, { event_id: OTHER }, { payment_status: 'free' },
     { jersey_number: 100 }, { jersey_number: -1 }, { jersey_number: 1.5 }, { jersey_number: '7' },
     { parent_email: 'a@example.test' }, { parent_name: 'A' }, { parent_name: 'A', parent_email: 'nope' }, { parent_name: ' ', parent_email: 'a@example.test' },
-    { parent_phone: '1' }, { parent_name: 'A'.repeat(121), parent_email: 'a@example.test' }]) no(body)
+    { parent_phone: '1' }, { parent_name: 'A', parent_email: 'a@example.test', parent_phone: '1'.repeat(41) }, { parent_name: 'A'.repeat(121), parent_email: 'a@example.test' }]) no(body)
 })
 
 test('typed shirt numbers, the counts above the list and numbers given out twice', () => {
@@ -222,11 +230,33 @@ test('photo: saved in the private folder, served only with the key or a staff lo
   const list = await (await w.list.GET(new nextServer.NextRequest(`${ORIGIN}/api/organizer/camp-boys?key=${w.key}`), { params: Promise.resolve({ slug: 'camp-boys' }) })).json()
   assert.deepEqual(list.events.map((e) => e.players.map((p) => [p.name, p.photo])), [[['Test One', 'v1'], ['Test Two', null]], [['Test Three', null]]])
 
+  assert.equal(list.photosFailed, false)
+
   assert.deepEqual(await (await post(w, id(1), JPEG)).json(), { photo: 'v2' })
   assert.equal(w.files.size, 1, 'a retake replaces the photo')
   assert.equal((await call(w.photoRoute.DELETE, id(1), w.key, { method: 'DELETE' })).status, 200)
   assert.equal(w.files.size, 0)
   assert.equal((await call(w.photoRoute.GET, id(1), w.key)).status, 404)
+})
+
+test('when the photo folder does not answer, the list still loads and says so', async () => {
+  const w = world({ storageDown: true })
+  const list = await (await w.list.GET(new nextServer.NextRequest(`${ORIGIN}/api/organizer/camp-boys?key=${w.key}`), { params: Promise.resolve({ slug: 'camp-boys' }) })).json()
+  assert.equal(list.photosFailed, true)
+  assert.equal(list.events[0].players.length, 2)
+  assert.equal((await post(w, id(1), JPEG)).status, 500)
+})
+
+test('deleting a player: the photo goes first, and if it cannot be removed nothing is deleted', async () => {
+  const del = (w) => w.adminPlayer.DELETE(new nextServer.NextRequest(`${ORIGIN}/api/admin/players/${id(1)}`, { method: 'DELETE' }), { params: Promise.resolve({ id: id(1) }) })
+  const w = world()
+  await post(w, id(1), JPEG)
+  assert.equal((await del(w)).status, 200)
+  assert.equal(w.files.size, 0)
+  assert.ok(!w.tables.showcase_players.some((p) => p.id === id(1)))
+  const down = world({ storageDown: true })
+  assert.equal((await del(down)).status, 500)
+  assert.ok(down.tables.showcase_players.some((p) => p.id === id(1)))
 })
 
 test('the photo folder is private, small photos only, and opens to nobody but the server', () => {

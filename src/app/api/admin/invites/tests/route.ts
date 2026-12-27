@@ -42,7 +42,7 @@ export async function GET(req: NextRequest) {
   }
   if (error) return dbError(error.message)
 
-  // photos: when each player's check-in photo was taken, for those who have one
+  // photos: when each player's check-in photo was taken, for those who have one; null when the folder did not answer
   return NextResponse.json(
     { players: sortRoster(players.map(toTestPlayer)), photos: await photoVersions(db, eventId), migrationPending },
     { headers: { 'Cache-Control': 'no-store' } },

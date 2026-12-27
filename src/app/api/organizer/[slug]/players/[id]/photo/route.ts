@@ -27,7 +27,7 @@ export async function POST(req: NextRequest, { params }: Context) {
     return NextResponse.json({ error: 'The photo was not saved. Please try again.' }, { status: 500 })
   }
   const versions = await photoVersions(db, player.event_id)
-  return NextResponse.json({ photo: versions[player.id] ?? new Date().toISOString() })
+  return NextResponse.json({ photo: versions?.[player.id] ?? new Date().toISOString() })
 }
 
 export async function DELETE(req: NextRequest, { params }: Context) {

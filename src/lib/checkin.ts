@@ -43,7 +43,12 @@ export const parseCheckinUpdate = (body: unknown): { values: CheckinValues } | {
     if (!email || !EMAIL.test(email)) return { error: 'Please enter a valid parent email' }
     values.parent_name = name
     values.parent_email = email
-    if ('parent_phone' in b) values.parent_phone = text(b.parent_phone, 40)
+    if ('parent_phone' in b) {
+      const empty = b.parent_phone === null || (typeof b.parent_phone === 'string' && !b.parent_phone.trim())
+      const phone = empty ? null : text(b.parent_phone, 40)
+      if (!empty && !phone) return { error: 'Please check the parent’s phone number' }
+      values.parent_phone = phone
+    }
   }
   return { values }
 }

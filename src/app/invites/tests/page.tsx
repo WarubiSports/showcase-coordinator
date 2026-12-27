@@ -21,7 +21,7 @@ const subscribeNothing = () => () => {}
 // and is only hidden, so switching station or searching never loses what is typed but not yet saved.
 export default function SelectionTestsPage() {
   const { currentEvent } = useEvent()
-  const { players, photoUrl, isLoading, error, migrationPending, refetch, saveScore } = useSelectionTests(currentEvent?.id)
+  const { players, photoUrl, photosFailed, isLoading, error, migrationPending, refetch, saveScore } = useSelectionTests(currentEvent?.id)
   const evaluations = useEvaluations(currentEvent?.id)
   const [picked, setPicked] = useState<Station | null>(null)
   const [query, setQuery] = useState('')
@@ -84,7 +84,7 @@ export default function SelectionTestsPage() {
             <code>20261029000001_selection_tests.sql</code>. Bewertungen gehen schon.
           </div>
         )}
-        {[error, evaluations.error].filter(Boolean).map((e) => (
+        {[error, evaluations.error, photosFailed && 'Die Fotos konnten nicht geladen werden. Alles andere geht.'].filter((e): e is string => !!e).map((e) => (
           <div key={e} className="rounded-lg border border-destructive/40 bg-destructive/5 px-4 py-3 text-sm text-destructive">{e}</div>
         ))}
 

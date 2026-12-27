@@ -12,12 +12,13 @@ export const MAX_PHOTO_BYTES = 2 * 1024 * 1024
 const pathOf = (eventId: string, playerId: string) => `${eventId}/${playerId}.jpg`
 
 // Which players of the event have a photo, with the time it was taken (changes the address, so a retake shows at
-// once). A list without photos is still a working list, so a storage error only means "no photos".
-export const photoVersions = async (db: Db, eventId: string): Promise<Record<string, string>> => {
+// once). null when the photo folder did not answer: the list still works, and the page says so instead of showing
+// everyone without a photo.
+export const photoVersions = async (db: Db, eventId: string): Promise<Record<string, string> | null> => {
   const { data, error } = await db.storage.from(BUCKET).list(eventId, { limit: 1000 })
   if (error) {
     console.error('Check-in photos not readable:', error.message)
-    return {}
+    return null
   }
   return Object.fromEntries((data ?? []).filter((f) => f.name.endsWith('.jpg')).map((f) => [f.name.slice(0, -4), f.updated_at ?? f.created_at ?? '1']))
 }

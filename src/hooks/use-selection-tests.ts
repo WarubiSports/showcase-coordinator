@@ -24,8 +24,8 @@ const call = async <T,>(url: string, init?: RequestInit): Promise<T> => {
 // The Kader of one event with its test values; each save writes one field of one player
 export const useSelectionTests = (eventId: string | undefined) => {
   const [players, setPlayers] = useState<SelectionTestPlayer[]>([])
-  // When each player's check-in photo was taken, by player id; no entry: no photo
-  const [photos, setPhotos] = useState<Record<string, string>>({})
+  // When each player's check-in photo was taken, by player id; no entry: no photo; null: could not be loaded
+  const [photos, setPhotos] = useState<Record<string, string> | null>({})
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [migrationPending, setMigrationPending] = useState(false)
@@ -40,7 +40,7 @@ export const useSelectionTests = (eventId: string | undefined) => {
     setError(null)
     try {
       if (!eventId) { setPlayers([]); return }
-      const body = await call<{ players: SelectionTestPlayer[]; photos: Record<string, string>; migrationPending: boolean }>(
+      const body = await call<{ players: SelectionTestPlayer[]; photos: Record<string, string> | null; migrationPending: boolean }>(
         `/api/admin/invites/tests?event_id=${encodeURIComponent(eventId)}`,
       )
       if (load !== lastLoad.current) return
@@ -87,7 +87,7 @@ export const useSelectionTests = (eventId: string | undefined) => {
   }
 
   const photoUrl = (playerId: string): string | null =>
-    photos[playerId] ? `/api/admin/invites/photo?${new URLSearchParams({ event_id: eventId ?? '', player_id: playerId, v: photos[playerId] })}` : null
+    photos?.[playerId] ? `/api/admin/invites/photo?${new URLSearchParams({ event_id: eventId ?? '', player_id: playerId, v: photos[playerId] })}` : null
 
-  return { players, photoUrl, isLoading, error, migrationPending, refetch: fetchRoster, saveScore }
+  return { players, photoUrl, photosFailed: photos === null, isLoading, error, migrationPending, refetch: fetchRoster, saveScore }
 }

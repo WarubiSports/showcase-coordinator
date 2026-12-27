@@ -29,13 +29,15 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ slug
   if (playersError) return NextResponse.json({ error: playersError.message }, { status: 500 })
 
   // photo: when the check-in photo was taken, null without one
-  const photos = Object.assign({}, ...(await Promise.all((events ?? []).map((e) => photoVersions(db, e.id))))) as Record<string, string>
+  const versions = await Promise.all((events ?? []).map((e) => photoVersions(db, e.id)))
+  const photos: Record<string, string> = Object.assign({}, ...versions)
   const withPhoto = (players ?? []).map((p) => ({ ...p, photo: photos[p.id] ?? null }))
 
   return NextResponse.json(
     {
       events: (events ?? []).map((e) => ({ ...e, players: withPhoto.filter((p) => p.event_id === e.id) })),
       payment: getEventOverride(slug).payment ?? null,
+      photosFailed: versions.includes(null),
     },
     { headers: { 'Cache-Control': 'no-store' } },
   )

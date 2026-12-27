@@ -37,6 +37,7 @@ export default function OrganizerPage() {
   const [events, setEvents] = useState<OrganizerEvent[]>([])
   const [payment, setPayment] = useState<{ label: string; url: string } | null>(null)
   const [activeSlug, setActiveSlug] = useState(slug)
+  const [photosFailed, setPhotosFailed] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [isLoading, setIsLoading] = useState(true)
 
@@ -45,11 +46,12 @@ export default function OrganizerPage() {
     return { ok: res.ok, body: await res.json().catch(() => ({})) }
   }, [slug, key])
 
-  const apply = useCallback(({ ok, body }: { ok: boolean; body: { error?: string; events?: OrganizerEvent[]; payment?: { label: string; url: string } | null } }) => {
+  const apply = useCallback(({ ok, body }: { ok: boolean; body: { error?: string; events?: OrganizerEvent[]; payment?: { label: string; url: string } | null; photosFailed?: boolean } }) => {
     if (!ok) setError(body.error || 'Could not load registrations')
     else {
       setEvents(body.events ?? [])
       setPayment(body.payment ?? null)
+      setPhotosFailed(!!body.photosFailed)
       setError(null)
     }
     setIsLoading(false)
@@ -69,7 +71,7 @@ export default function OrganizerPage() {
 
   // Sends one change and puts what the server stored into the list
   const send = async (id: string, url: string, init: RequestInit) => {
-    const res = await fetch(url, init).catch(() => null)
+    const res = await fetch(url, { ...init, signal: AbortSignal.timeout(30_000) }).catch(() => null)
     if (!res) throw new Error('No connection. Please try again.')
     const body = await res.json().catch(() => ({}))
     if (!res.ok) throw new Error(body.error || 'Not saved. Please try again.')
@@ -164,6 +166,11 @@ export default function OrganizerPage() {
                       {summary.parentsMissing > 0 && ` Parent email missing: ${summary.parentsMissing}.`}
                     </p>
                     <p className="mt-1 text-xs text-gray-500">Ask before you take a photo. Only this link and our staff can see it.</p>
+                    {photosFailed && (
+                      <p role="alert" className="mt-2 rounded-md bg-red-50 px-3 py-2 text-sm font-medium text-red-800">
+                        The photos could not be loaded, so some may be missing below. Please refresh before you take them again.
+                      </p>
+                    )}
                     {doubles.length > 0 && (
                       <p role="alert" className="mt-2 rounded-md bg-red-50 px-3 py-2 text-sm font-medium text-red-800">
                         Given out twice: number {doubles.join(', ')}. Please change one of them.

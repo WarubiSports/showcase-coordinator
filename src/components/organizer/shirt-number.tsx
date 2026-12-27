@@ -58,6 +58,7 @@ export const ShirtNumber = ({ name, value, onSave }: ShirtNumberProps) => {
             aria-label={`Shirt number of ${name}`}
             aria-invalid={!!error}
             value={typed}
+            readOnly={state === 'saving'}
             onChange={(e) => {
               setTyped(e.target.value)
               setState('idle')

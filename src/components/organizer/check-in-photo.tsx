@@ -17,6 +17,8 @@ export const CheckInPhoto = ({ name, src, onTake, onRemove }: CheckInPhotoProps)
   const input = useRef<HTMLInputElement>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  // A photo that did not get through is kept, so nobody has to pose twice
+  const [unsent, setUnsent] = useState<Blob | null>(null)
 
   const run = async (work: () => Promise<void>) => {
     setBusy(true)
@@ -30,8 +32,14 @@ export const CheckInPhoto = ({ name, src, onTake, onRemove }: CheckInPhotoProps)
     }
   }
 
+  const send = async (photo: Blob) => {
+    setUnsent(photo)
+    await onTake(photo)
+    setUnsent(null)
+  }
+
   const pick = (file: File | undefined) => {
-    if (file) run(async () => onTake(await shrinkPhoto(file)))
+    if (file) run(async () => send(await shrinkPhoto(file)))
   }
 
   return (
@@ -59,7 +67,12 @@ export const CheckInPhoto = ({ name, src, onTake, onRemove }: CheckInPhotoProps)
           e.target.value = ''
         }}
       />
-      {src && !busy && (
+      {unsent && !busy && (
+        <button type="button" onClick={() => run(() => send(unsent))} className="mt-1 min-h-11 w-full rounded-md bg-gray-950 px-1 text-xs font-semibold text-white">
+          Send photo again
+        </button>
+      )}
+      {src && !busy && !unsent && (
         <button
           type="button"
           onClick={() => confirm(`Remove the photo of ${name}?`) && run(onRemove)}

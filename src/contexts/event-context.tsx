@@ -8,6 +8,9 @@ import type { ShowcaseEvent } from '@/types'
 const STORAGE_KEY = 'showcase_selected_event'
 const SLUG_KEY = 'showcase_event_slug'
 
+// The date where the phone is: in Hawaii the UTC date is already tomorrow from 14:00, and the day's notes are written later
+const localToday = () => new Date().toLocaleDateString('en-CA')
+
 interface EventContextValue {
   events: ShowcaseEvent[]
   currentEvent: ShowcaseEvent | null
@@ -58,7 +61,7 @@ export function EventProvider({ children }: { children: React.ReactNode }) {
     // Normal mode: restore from localStorage, else the nearest upcoming real event (never a template)
     const savedId = localStorage.getItem(STORAGE_KEY)
     const saved = savedId ? fetched.find(e => e.id === savedId) : null
-    setCurrentEventState(saved || defaultEvent(fetched, new Date().toISOString().split('T')[0]))
+    setCurrentEventState(saved || defaultEvent(fetched, localToday()))
     setIsLoading(false)
   }, [])
 

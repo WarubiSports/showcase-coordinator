@@ -28,12 +28,14 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ i
   if (denied) return denied
   const { id } = await params
   const db = createAdminClient()
-  const { data, error } = await db.from('showcase_players').delete().eq('id', id).select('event_id').maybeSingle()
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
-  // The check-in photo goes with the player
-  if (data) {
-    const { error: photoError } = await removePhoto(db, data.event_id, id)
-    if (photoError) console.error('Check-in photo not removed with the player:', photoError.message)
+  const { data: player, error: readError } = await db.from('showcase_players').select('event_id').eq('id', id).maybeSingle()
+  if (readError) return NextResponse.json({ error: readError.message }, { status: 500 })
+  // The check-in photo goes first: were it left behind, nobody could find it anymore
+  if (player) {
+    const { error: photoError } = await removePhoto(db, player.event_id, id)
+    if (photoError) return NextResponse.json({ error: 'The photo could not be removed, so nothing was deleted. Please try again.' }, { status: 500 })
   }
+  const { error } = await db.from('showcase_players').delete().eq('id', id)
+  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
   return NextResponse.json({ success: true })
 }
