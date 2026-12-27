@@ -147,7 +147,7 @@ export default function OrganizerPage() {
             <p className="text-xs font-semibold uppercase tracking-wide text-gray-500">Organizer view</p>
             <h1 className="text-lg font-bold leading-tight">{active?.name.replace(/:.*$/, '') ?? 'Registrations'}</h1>
           </div>
-          <button onClick={load} className="flex items-center gap-1.5 rounded-md border border-gray-300 bg-white px-3 py-2 text-sm font-semibold hover:bg-gray-50">
+          <button onClick={load} disabled={isLoading} className="flex items-center gap-1.5 rounded-md border border-gray-300 bg-white px-3 py-2 text-sm font-semibold hover:bg-gray-50 disabled:opacity-60">
             <RefreshCw className={`h-4 w-4 ${isLoading ? 'animate-spin' : ''}`} />
             Refresh
           </button>
@@ -226,8 +226,8 @@ export default function OrganizerPage() {
                                 <ShirtNumber name={p.name} value={p.jersey_number} onSave={(jersey_number) => save(p.id, { jersey_number })} />
                                 <button
                                   onClick={() => togglePaid(p)}
-                                  disabled={savingId === p.id}
-                                  className={`flex h-11 shrink-0 items-center gap-1 rounded-md px-3 text-sm font-semibold ${isPaid ? 'bg-green-700 text-white' : 'border border-gray-300 text-gray-700 hover:bg-gray-50'}`}
+                                  disabled={savingId !== null}
+                                  className={`flex h-11 shrink-0 items-center gap-1 rounded-md px-3 text-sm font-semibold disabled:opacity-60 ${isPaid ? 'bg-green-700 text-white' : 'border border-gray-300 text-gray-700 hover:bg-gray-50'}`}
                                 >
                                   {savingId === p.id ? <Loader2 className="h-4 w-4 animate-spin" /> : isPaid && <Check className="h-4 w-4" />}
                                   {isPaid ? 'Paid' : 'Mark paid'}

@@ -18,7 +18,7 @@ export const ShirtNumber = ({ name, value, onSave }: ShirtNumberProps) => {
   const [error, setError] = useState<string | null>(null)
 
   const save = async () => {
-    if (typed === null) return
+    if (typed === null || saving) return
     const parsed = parseShirtNumber(typed)
     if ('error' in parsed) return setError(parsed.error)
     setSaving(true)
