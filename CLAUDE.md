@@ -85,7 +85,7 @@ This app now uses the shared Supabase project `umblyhwumtadlvgccdwg` (migrated f
 - `showcase_venue_settings` - Venue configuration
 
 ## Check-in photos
-Private bucket `showcase-checkin` on Warubi Core, path `<event_id>/<player_id>.jpg`, no storage policy: only the server (service role) reads or writes it. Photos are served through `/api/organizer/[slug]/players/[id]/photo` (organizer key) and `/api/admin/invites/photo` (staff or admin login). The players are minors: never make the bucket public and never hand out storage links.
+Private bucket `showcase-checkin` on Warubi Core, path `<event_id>/<player_id>.<id of the photo it replaces, or first>.jpg` (never overwritten, so of two phones retaking one photo only one gets through; the current photo is the one no other file replaces), no storage policy: only the server (service role) reads or writes it. Photos are served through `/api/organizer/[slug]/players/[id]/photo` (organizer key) and `/api/admin/invites/photo` (staff or admin login). The players are minors: never make the bucket public and never hand out storage links.
 The organizer link's key opens these photos: the organizer page loads no Sentry or PostHog, and the server's Sentry events have the key blanked (`src/lib/private-link.ts`).
 
 ## Hook Pattern

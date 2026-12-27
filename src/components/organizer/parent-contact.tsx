@@ -62,7 +62,7 @@ export const ParentContact = ({ player, onSave }: ParentContactProps) => {
   }
 
   return (
-    <form onSubmit={submit} className="mt-3 border-t border-gray-100 pt-3">
+    <form data-unsaved onSubmit={submit} className="mt-3 border-t border-gray-100 pt-3">
       <fieldset disabled={saving} className="space-y-2">
       <input className={INPUT} required maxLength={120} placeholder="Parent or guardian name" aria-label="Parent or guardian name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
       <input className={INPUT} required type="email" maxLength={200} placeholder="Parent email" aria-label="Parent email" autoCapitalize="none" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />

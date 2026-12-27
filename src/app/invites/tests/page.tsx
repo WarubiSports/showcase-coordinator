@@ -52,8 +52,7 @@ const EventTests = ({ currentEvent }: { currentEvent: ShowcaseEvent | null }) =>
     evaluations.refetch()
   }
 
-  const saveEvaluation = async (playerId: string, note: EvaluationInput, expectedVersion: number) => {
-    const shirt = players.find((p) => p.id === playerId)?.jersey_number ?? null
+  const saveEvaluation = async (playerId: string, note: EvaluationInput, expectedVersion: number, shirt: number | null) => {
     try {
       return await evaluations.saveEvaluation(playerId, note, expectedVersion, shirt)
     } catch (err) {
@@ -73,23 +72,22 @@ const EventTests = ({ currentEvent }: { currentEvent: ShowcaseEvent | null }) =>
   const visible = players.filter((p) => matchesSearch(p, query))
   const unsavedCount = players.filter((p) => unsaved[p.id]).length
 
-  // A reload or closing the tab with an unsaved evaluation asks first (where the browser supports it)
-  useEffect(() => {
-    if (unsavedCount === 0) return
-    const warn = (e: BeforeUnloadEvent) => e.preventDefault()
-    window.addEventListener('beforeunload', warn)
-    return () => window.removeEventListener('beforeunload', warn)
-  }, [unsavedCount])
-
-  // Picking another event empties this page, so unsaved evaluations and values that did not get through ask first
+  // An evaluation, or a value typed, on its way or not accepted: a reload, closing the tab (where the browser supports
+  // it) and picking another event, which empties this page, ask first
   const page = useRef<HTMLDivElement>(null)
-  useEffect(
-    () => askBeforeLeaving((nextId) => {
-      const unsent = unsavedCount > 0 || page.current?.querySelector('input[aria-invalid="true"]')
-      return unsent && nextId !== currentEvent?.id ? 'Hier ist noch etwas nicht gespeichert. Trotzdem das Event wechseln?' : null
-    }),
-    [askBeforeLeaving, unsavedCount, currentEvent?.id],
-  )
+  useEffect(() => {
+    const isUnsaved = () => unsavedCount > 0 || !!page.current?.querySelector('[data-unsaved]')
+    const warn = (e: BeforeUnloadEvent) => {
+      if (isUnsaved()) e.preventDefault()
+    }
+    window.addEventListener('beforeunload', warn)
+    const takeBack = askBeforeLeaving((nextId) =>
+      nextId !== currentEvent?.id && isUnsaved() ? 'Hier ist noch etwas nicht gespeichert. Trotzdem das Event wechseln?' : null)
+    return () => {
+      window.removeEventListener('beforeunload', warn)
+      takeBack()
+    }
+  }, [askBeforeLeaving, unsavedCount, currentEvent?.id])
 
   return (
     <AppShell>

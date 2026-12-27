@@ -70,6 +70,15 @@ export const useOrganizerList = (slug: string, key: string) => {
     }
   }, [load])
 
+  // Leaving or reloading with a photo, number or contact not sent yet asks first (where the browser supports it)
+  useEffect(() => {
+    const warn = (e: BeforeUnloadEvent) => {
+      if (document.querySelector('[data-unsaved]')) e.preventDefault()
+    }
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [])
+
   const refresh = () => {
     setIsLoading(true)
     load()

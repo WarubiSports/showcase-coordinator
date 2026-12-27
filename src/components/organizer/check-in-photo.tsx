@@ -22,7 +22,8 @@ export const CheckInPhoto = ({ name, src, version, onChange }: CheckInPhotoProps
   const seen = useRef(version)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  // A photo that did not get through is kept, so nobody has to pose twice; dropped when another phone was faster
+  // A photo that did not get through is kept, so nobody has to pose twice. before: the photo it is to replace; after
+  // another phone was faster that is the one now on the screen, so sending again replaces it on purpose.
   const [unsent, setUnsent] = useState<{ photo: Blob; before: string | null } | null>(null)
 
   const run = async (work: () => Promise<void>) => {
@@ -31,7 +32,7 @@ export const CheckInPhoto = ({ name, src, version, onChange }: CheckInPhotoProps
     try {
       await work()
     } catch (err) {
-      if (err instanceof ChangedElsewhere) setUnsent(null)
+      if (err instanceof ChangedElsewhere) setUnsent((mine) => mine && { ...mine, before: err.current.photo ?? null })
       setError(err instanceof Error ? err.message : 'That did not work. Please try again.')
     } finally {
       setBusy(false)
@@ -49,7 +50,7 @@ export const CheckInPhoto = ({ name, src, version, onChange }: CheckInPhotoProps
   }
 
   return (
-    <div className="w-24 shrink-0 text-center">
+    <div data-unsaved={unsent !== null || undefined} className="w-24 shrink-0 text-center">
       <button
         type="button"
         onClick={() => {
@@ -77,9 +78,21 @@ export const CheckInPhoto = ({ name, src, version, onChange }: CheckInPhotoProps
         }}
       />
       {unsent && !busy && (
-        <button type="button" onClick={() => run(() => send(unsent.photo, unsent.before))} className="mt-1 min-h-11 w-full rounded-md bg-gray-950 px-1 text-xs font-semibold text-white">
-          Send photo again
-        </button>
+        <div>
+          <button type="button" onClick={() => run(() => send(unsent.photo, unsent.before))} className="mt-1 min-h-11 w-full rounded-md bg-gray-950 px-1 text-xs font-semibold text-white">
+            {src ? 'Use my photo instead' : 'Send photo again'}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setUnsent(null)
+              setError(null)
+            }}
+            className="mt-1 min-h-8 px-2 text-xs text-gray-500 underline"
+          >
+            Discard mine
+          </button>
+        </div>
       )}
       {src && !busy && !unsent && (
         <button

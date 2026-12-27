@@ -68,6 +68,7 @@ export const ShirtNumber = ({ name, value, onSave }: ShirtNumberProps) => {
             maxLength={3}
             aria-label={`Shirt number of ${name}`}
             aria-invalid={!!error}
+            data-unsaved={typed.trim() !== shown(value) || undefined}
             value={typed}
             readOnly={state === 'saving'}
             onChange={(e) => {

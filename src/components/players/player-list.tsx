@@ -10,12 +10,14 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { getBest } from '@/lib/selection-tests'
 import type { Player, PaymentStatus } from '@/types'
 
+type ScoreField = 'broad_jump_1' | 'broad_jump_2' | 'sprint_1' | 'sprint_2' | 'high_jump_1' | 'high_jump_2'
+
 interface PlayerListProps {
   players: Player[]
   isLoading: boolean
   onEdit: (player: Player) => void
   onDelete: (id: string) => void
-  onUpdateScores: (id: string, scores: Partial<Player>, expected: Partial<Player>) => void
+  onUpdateScores: (id: string, scores: Partial<Player>, expected: Partial<Player>) => Promise<boolean>
   onTogglePayment: (id: string, currentStatus: PaymentStatus) => void
 }
 
@@ -44,35 +46,38 @@ function PlayerCard({
   player: Player
   onEdit: () => void
   onDelete: () => void
-  onUpdateScores: (scores: Partial<Player>, expected: Partial<Player>) => void
+  onUpdateScores: (scores: Partial<Player>, expected: Partial<Player>) => Promise<boolean>
   onTogglePayment: () => void
 }) {
   const [expanded, setExpanded] = useState(false)
-  const [scores, setScores] = useState({
-    broad_jump_1: player.broad_jump_1?.toString() || '',
-    broad_jump_2: player.broad_jump_2?.toString() || '',
-    sprint_1: player.sprint_1?.toString() || '',
-    sprint_2: player.sprint_2?.toString() || '',
-    high_jump_1: player.high_jump_1?.toString() || '',
-    high_jump_2: player.high_jump_2?.toString() || '',
-  })
+  // Only what is being typed, with the value shown before; every other field follows the player (the testers write the
+  // broad jump too, on /invites/tests)
+  const [drafts, setDrafts] = useState<Partial<Record<ScoreField, { text: string; was: number | null }>>>({})
+  const textOf = (field: ScoreField) => drafts[field]?.text ?? player[field]?.toString() ?? ''
+  const scores = {
+    broad_jump_1: textOf('broad_jump_1'),
+    broad_jump_2: textOf('broad_jump_2'),
+    sprint_1: textOf('sprint_1'),
+    sprint_2: textOf('sprint_2'),
+    high_jump_1: textOf('high_jump_1'),
+    high_jump_2: textOf('high_jump_2'),
+  }
 
   const bestBroadJump = getBest(player.broad_jump_1, player.broad_jump_2)
   const bestSprint = getBest(player.sprint_1, player.sprint_2, true)
   const bestHighJump = getBest(player.high_jump_1, player.high_jump_2)
 
-  const handleScoreChange = (field: string, value: string) => {
-    setScores((prev) => ({ ...prev, [field]: value }))
+  const handleScoreChange = (field: ScoreField, text: string) => {
+    setDrafts((prev) => ({ ...prev, [field]: { text, was: prev[field] ? prev[field].was : player[field] ?? null } }))
   }
 
-  const handleScoreBlur = (field: string) => {
-    const value = scores[field as keyof typeof scores]
-    const numValue = value ? parseFloat(value) : null
-    const currentValue = player[field as keyof Player]
-
-    if (numValue !== currentValue) {
-      onUpdateScores({ [field]: numValue }, { [field]: currentValue ?? null })
-    }
+  const handleScoreBlur = async (field: ScoreField) => {
+    const draft = drafts[field]
+    if (!draft) return
+    const numValue = draft.text ? parseFloat(draft.text) : null
+    if (numValue !== draft.was && !(await onUpdateScores({ [field]: numValue }, { [field]: draft.was }))) return
+    // Saved: the player shows it now. Something newer typed in the meantime stays, on top of what was just saved.
+    setDrafts((prev) => ({ ...prev, [field]: prev[field] && prev[field].text !== draft.text ? { ...prev[field], was: numValue } : undefined }))
   }
 
   return (

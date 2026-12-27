@@ -92,8 +92,10 @@ export default function PlayersPage() {
     try {
       await updatePlayer(id, scores, expected)
       toast.success('Scores updated')
+      return true
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Failed to update scores')
+      return false
     }
   }
 

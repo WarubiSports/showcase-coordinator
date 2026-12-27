@@ -16,7 +16,7 @@ interface EvaluationRowProps {
   entries: EvaluationEntry[]
   open: boolean
   onToggle: () => void
-  onSave: (playerId: string, note: EvaluationInput, expectedVersion: number) => Promise<number>
+  onSave: (playerId: string, note: EvaluationInput, expectedVersion: number, shirt: number | null) => Promise<number>
   // Tells the page which players hold an unsaved evaluation, so the bar can warn from every station
   onUnsavedChange: (playerId: string, unsaved: boolean) => void
 }
@@ -61,7 +61,7 @@ export const EvaluationRow = ({ player, photoUrl, scout, entries, open, onToggle
       <div hidden={!open} className="border-t px-3 py-3">
         {/* eslint-disable-next-line @next/next/no-img-element -- as above */}
         {photoUrl && <img src={photoUrl} alt={`Foto von ${player.name}`} loading="lazy" className="mb-3 size-40 rounded-lg object-cover" />}
-        <EvaluationPanel playerId={player.id} scout={scout} entries={entries} onSave={onSave} onDirtyChange={setDirty} />
+        <EvaluationPanel playerId={player.id} shirt={player.jersey_number} scout={scout} entries={entries} onSave={onSave} onDirtyChange={setDirty} />
       </div>
     </div>
   )

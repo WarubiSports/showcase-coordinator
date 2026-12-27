@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase-admin'
 import { adminAuthError } from '@/lib/admin-auth'
-import { removePhoto } from '@/lib/checkin-photo'
+import { removePhotos } from '@/lib/checkin-photo'
 
 // Admin player update + delete. Protected by the admin basic auth in middleware.
 
@@ -35,11 +35,14 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ i
   if (!player) return NextResponse.json({ success: true })
   // The check-in photo goes first: were it left behind, nobody could find it anymore. And once more afterwards, for a
   // photo that was on its way during the delete (an upload that ends later finds no player and removes itself).
-  const { error: photoError } = await removePhoto(db, player.event_id, id)
-  if (photoError) return NextResponse.json({ error: 'The photo could not be removed, so nothing was deleted. Please try again.' }, { status: 500 })
+  const first = await removePhotos(db, player.event_id, id)
+  if (first.status === 'failed') return NextResponse.json({ error: 'The photo could not be removed, so nothing was deleted. Please try again.' }, { status: 500 })
   const { error } = await db.from('showcase_players').delete().eq('id', id)
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
-  const { error: lateError } = await removePhoto(db, player.event_id, id)
-  if (lateError) console.error(`Check the photo folder for ${player.event_id}/${id}.jpg:`, lateError.message)
+  const late = await removePhotos(db, player.event_id, id)
+  if (late.status === 'failed') {
+    console.error(`Check the photo folder ${player.event_id} for player ${id}`)
+    return NextResponse.json({ error: 'The player is deleted, but the photo folder did not answer. A photo taken in that moment may still be there.' }, { status: 500 })
+  }
   return NextResponse.json({ success: true })
 }

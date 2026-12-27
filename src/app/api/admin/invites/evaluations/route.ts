@@ -61,8 +61,8 @@ export async function POST(req: NextRequest) {
   }
   // shirt and scout: the number and the writer the form showed
   const { shirt, scout: writer, ...body } = (await req.json().catch(() => null)) ?? {}
-  if (writer !== undefined && writer !== scout) {
-    return NextResponse.json({ error: `Du bist inzwischen als ${scout} angemeldet. Die Bewertung wurde nicht gespeichert.` }, { status: 403 })
+  if (writer !== scout) {
+    return NextResponse.json({ error: `Nicht gespeichert: Angemeldet ist jetzt ${scout}. Bitte die Seite neu laden.` }, { status: 403 })
   }
   const parsed = parseEvaluationRequest(body)
   if ('error' in parsed) return NextResponse.json({ error: parsed.error }, { status: 400 })

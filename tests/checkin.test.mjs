@@ -36,6 +36,12 @@ const id = (n) => `bbbbbbbb-0000-4000-8000-00000000000${n}`
 // The parts of a JPEG as a browser writes them: marker, length, content. EXIF stands for what a phone camera adds.
 const part = (marker, ...content) => [0xff, marker, 0, content.length + 2, ...content]
 const [APP0, FRAME, SCAN] = [part(0xe0, 1, 2, 3), part(0xc0, 8, 0, 1, 0, 1), [...part(0xda, 1, 1), 0x11, 0x22, 0xff, 0xd9]]
+// Real ones, 24 by 16 pixels, written by cjpeg: plain, progressive (many scans) and with restart marks
+const REAL = {
+  plain: '/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDABQODxIPDRQSEBIXFRQYHjIhHhwcHj0sLiQySUBMS0dARkVQWnNiUFVtVkVGZIhlbXd7gYKBTmCNl4x9lnN+gXz/2wBDARUXFx4aHjshITt8U0ZTfHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHz/wAARCAAQABgDASIAAhEBAxEB/8QAFwAAAwEAAAAAAAAAAAAAAAAAAAQFBv/EABwQAAICAgMAAAAAAAAAAAAAAAAEA2EBAhESIf/EABcBAAMBAAAAAAAAAAAAAAAAAAEDBAX/xAAbEQACAgMBAAAAAAAAAAAAAAAAAgEDBBESIf/aAAwDAQACEQMRAD8Az0adDcaVFSFOh6FKiZG7EUZmiPGjQGi1Vxr515yAWelZ00+mzXmTyf/Z',
+  progressive: '/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDABQODxIPDRQSEBIXFRQYHjIhHhwcHj0sLiQySUBMS0dARkVQWnNiUFVtVkVGZIhlbXd7gYKBTmCNl4x9lnN+gXz/2wBDARUXFx4aHjshITt8U0ZTfHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHz/wgARCAAQABgDASIAAhEBAxEB/8QAFwAAAwEAAAAAAAAAAAAAAAAAAAMEBf/EABYBAQEBAAAAAAAAAAAAAAAAAAMBBP/aAAwDAQACEAMQAAABznVPI4zRLt//xAAXEAADAQAAAAAAAAAAAAAAAAAAAQIS/9oACAEBAAEFAlAoFAoFBk//xAAXEQADAQAAAAAAAAAAAAAAAAAAAgMh/9oACAEDAQE/AUsLbD//xAAYEQEBAAMAAAAAAAAAAAAAAAABAAIRMf/aAAgBAgEBPwEdy4Hb/8QAFBABAAAAAAAAAAAAAAAAAAAAIP/aAAgBAQAGPwJf/8QAGBAAAgMAAAAAAAAAAAAAAAAAAAERIEH/2gAIAQEAAT8hqDSjh//aAAwDAQACAAMAAAAQjA//xAAWEQEBAQAAAAAAAAAAAAAAAAAAARH/2gAIAQMBAT8QyUP/xAAXEQADAQAAAAAAAAAAAAAAAAAAAREh/9oACAECAQE/ECtI2n//xAAXEAEBAQEAAAAAAAAAAAAAAAAAYQEh/9oACAEBAAE/EIIoIIsOOtf/2Q==',
+  restarts: '/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDABQODxIPDRQSEBIXFRQYHjIhHhwcHj0sLiQySUBMS0dARkVQWnNiUFVtVkVGZIhlbXd7gYKBTmCNl4x9lnN+gXz/2wBDARUXFx4aHjshITt8U0ZTfHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHz/wAARCAAQABgDASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/90ABAAB/9oADAMBAAIRAxEAPwDno7P2q3HZe1akNn7VehsvauaEucwoYyx//9CnHY+1FdEtqF425NFc8p0Yu0nqelTxj5T/2Q==',
+}
 const EXIF = part(0xe1, ...Buffer.from('Exif GPS here'))
 const JPEG = new Uint8Array([0xff, 0xd8, ...APP0, ...FRAME, ...SCAN])
 const PHONE_JPEG = new Uint8Array([0xff, 0xd8, ...EXIF, ...APP0, ...part(0xed, 9), ...FRAME, ...part(0xfe, 7), ...SCAN])
@@ -101,10 +107,17 @@ const world = ({ storageDown = false } = {}) => {
         const down = async () => ({ data: null, error: { message: 'storage down' } })
         if (storageDown) return { list: down, upload: down, download: down, remove: down }
         return {
-          list: async (folder) => ({ data: [...files].filter(([p]) => p.startsWith(`${folder}/`)).map(([p, f]) => ({ name: p.split('/')[1], updated_at: f.at })), error: null }),
-          upload: async (path, bytes, options) => { await hooks.onUpload?.(); storageCalls.push({ path, options }); files.set(path, { bytes, at: `v${storageCalls.length}` }); return { data: {}, error: null } },
+          // As Supabase answers: names that begin with the search, a new id per stored file, a taken name is refused
+          list: async (folder, { search = '' } = {}) => ({ data: [...files].filter(([p]) => p.startsWith(`${folder}/${search}`)).map(([p, f]) => ({ name: p.split('/')[1], id: f.id, created_at: f.id })), error: null }),
+          upload: async (path, bytes, options) => {
+            await hooks.onUpload?.(path)
+            storageCalls.push({ path, options })
+            if (files.has(path) && !options.upsert) return { data: null, error: { message: 'The resource already exists' } }
+            files.set(path, { bytes, id: `v${storageCalls.length}` })
+            return { data: {}, error: null }
+          },
           download: async (path) => (files.has(path) ? { data: new Blob([files.get(path).bytes]), error: null } : { data: null, error: { message: 'not found' } }),
-          remove: async (paths) => { paths.forEach((p) => files.delete(p)); return { data: [], error: null } },
+          remove: async (paths) => { if (hooks.removeFails?.()) return down(); paths.forEach((p) => files.delete(p)); return { data: [], error: null } },
         }
       },
     },
@@ -147,7 +160,7 @@ const patch = (w, playerId, body, key = w.key, seen = undefined) => {
   const shown = Object.fromEntries(Object.keys(body).map((k) => [k, row[k] ?? null]))
   return call(w.player.PATCH, playerId, key, { method: 'PATCH', body: JSON.stringify({ ...body, seen: seen ?? shown }) })
 }
-const versionOf = (w, playerId) => [...w.files].find(([p]) => p.endsWith(`/${playerId}.jpg`))?.[1].at ?? ''
+const versionOf = (w, playerId) => [...w.files].find(([p]) => p.includes(`/${playerId}.`))?.[1].id ?? ''
 const post = (w, playerId, bytes, key = w.key, seen = versionOf(w, playerId)) => call(w.photoRoute.POST, playerId, `${key}&seen=${seen}`, { method: 'POST', body: bytes })
 const remove = (w, playerId, seen = versionOf(w, playerId)) => call(w.photoRoute.DELETE, playerId, `${w.key}&seen=${seen}`, { method: 'DELETE' })
 const list = async (w, slug = 'camp-boys') =>
@@ -264,6 +277,48 @@ test('two phones: a newer photo is neither replaced nor removed by an old screen
   assert.equal(w.files.size, 1)
   assert.equal((await remove(w, id(1), 'v2')).status, 200)
   assert.equal((await remove(w, id(1), 'v2')).status, 200, 'removing twice is fine')
+  res = await post(w, id(1), JPEG, w.key, 'v2')
+  assert.deepEqual([res.status, await res.json()], [409, { error: 'The photo was removed in the meantime.', current: { photo: null } }])
+  assert.equal(w.files.size, 0)
+})
+
+test('two phones in the same moment: exactly one photo gets through, the other phone is shown it', async () => {
+  for (const start of ['', 'v1']) {
+    const w = world()
+    if (start) await post(w, id(1), JPEG)
+    // both have looked before either stores
+    let waiting = 0
+    let go
+    const both = new Promise((resolve) => { go = resolve })
+    w.onUpload = () => { if (++waiting === 2) go(); return both }
+    const answers = await Promise.all([post(w, id(1), JPEG, w.key, start), post(w, id(1), JPEG, w.key, start)])
+    assert.deepEqual(answers.map((r) => r.status).sort(), [200, 409])
+    const [won, lost] = [await answers.find((r) => r.status === 200).json(), await answers.find((r) => r.status === 409).json()]
+    assert.equal(lost.current.photo, won.photo)
+    assert.deepEqual([w.files.size, versionOf(w, id(1))], [1, won.photo])
+    assert.equal((await list(w)).events[0].players[0].photo, won.photo)
+  }
+})
+
+test('a slow phone does not replace a photo taken and retaken meanwhile, and a leftover file does not come back', async () => {
+  const w = world()
+  w.onUpload = async () => {
+    w.onUpload = undefined
+    await post(w, id(1), JPEG, w.key, '')
+    await post(w, id(1), JPEG, w.key, versionOf(w, id(1)))
+  }
+  const res = await post(w, id(1), JPEG, w.key, '')
+  assert.equal(res.status, 409)
+  assert.deepEqual([w.files.size, versionOf(w, id(1))], [1, (await res.json()).current.photo])
+  // the replaced file could not be removed: the new photo counts, and the next change clears both
+  let failing = true
+  w.removeFails = () => failing
+  const { photo } = await (await post(w, id(1), JPEG)).json()
+  assert.equal(w.files.size, 2)
+  assert.equal((await list(w)).events[0].players[0].photo, photo)
+  failing = false
+  assert.equal((await remove(w, id(1), photo)).status, 200)
+  assert.equal(w.files.size, 0)
 })
 
 test('a photo keeps the picture and loses what the phone wrote into it', async () => {
@@ -272,6 +327,14 @@ test('a photo keeps the picture and loses what the phone wrote into it', async (
   assert.deepEqual([...w.photo.plainJpeg(PHONE_JPEG)], [...JPEG])
   for (const cut of [0, 1, 3, 8, JPEG.length - SCAN.length]) assert.equal(w.photo.plainJpeg(JPEG.slice(0, cut)), null, `cut after ${cut}`)
   assert.equal(w.photo.plainJpeg(new Uint8Array([0xff, 0xd8, ...APP0, ...SCAN])), null, 'no picture in it')
+  assert.deepEqual([...w.photo.plainJpeg(new Uint8Array([...JPEG, ...Buffer.from('hidden after the end')]))], [...JPEG])
+  assert.deepEqual([...w.photo.plainJpeg(new Uint8Array([0xff, 0xd8, 0xff, ...APP0, ...FRAME, ...SCAN]))], [...JPEG], 'a filler before a marker')
+  for (const [name, base64] of Object.entries(REAL)) {
+    const real = new Uint8Array(Buffer.from(base64, 'base64'))
+    assert.deepEqual([...w.photo.plainJpeg(real)], [...real], name)
+    assert.deepEqual([...w.photo.plainJpeg(new Uint8Array([...real.slice(0, 2), ...EXIF, ...real.slice(2), ...EXIF]))], [...real], `${name} with extras`)
+    for (let cut = 0; cut < real.length; cut++) assert.equal(w.photo.plainJpeg(real.slice(0, cut)), null, `${name} cut after ${cut}`)
+  }
   assert.equal((await post(w, id(1), PHONE_JPEG)).status, 200)
   assert.ok(!Buffer.from([...w.files.values()][0].bytes).includes('Exif'))
 })
@@ -306,7 +369,7 @@ test('photo: saved in the private folder, served only with the key or a staff lo
 
   let res = await post(w, id(1), JPEG)
   assert.deepEqual([res.status, await res.json()], [200, { photo: 'v1' }])
-  assert.deepEqual([w.storageCalls[0].path, w.storageCalls[0].options.contentType, w.storageCalls[0].options.upsert], [`${BOYS}/${id(1)}.jpg`, 'image/jpeg', true])
+  assert.deepEqual([w.storageCalls[0].path, w.storageCalls[0].options.contentType, w.storageCalls[0].options.upsert], [`${BOYS}/${id(1)}.first.jpg`, 'image/jpeg', false])
   res = await call(w.photoRoute.GET, id(1), w.key)
   assert.equal(res.status, 200)
   assert.equal(res.headers.get('content-type'), 'image/jpeg')
@@ -358,9 +421,20 @@ test('a player deleted while a photo is on its way leaves no photo behind, which
   assert.equal(late.files.size, 0)
   // the photo is stored between the two steps of the delete
   const between = world()
-  between.onDelete = () => between.files.set(`${BOYS}/${id(1)}.jpg`, { bytes: JPEG, at: 'v9' })
+  between.onDelete = () => between.files.set(`${BOYS}/${id(1)}.first.jpg`, { bytes: JPEG, id: 'v9' })
   assert.equal((await del(between, id(1))).status, 200)
   assert.equal(between.files.size, 0)
+  // and when that one cannot be removed, the answer says so instead of reporting success
+  const stuck = world()
+  let gone = false
+  stuck.onDelete = () => {
+    gone = true
+    stuck.files.set(`${BOYS}/${id(1)}.first.jpg`, { bytes: JPEG, id: 'v9' })
+  }
+  stuck.removeFails = () => gone
+  const res = await del(stuck, id(1))
+  assert.equal(res.status, 500)
+  assert.match((await res.json()).error, /The player is deleted, but the photo folder did not answer/)
 })
 
 test('the photo folder is private, small photos only, and opens to nobody but the server', () => {
