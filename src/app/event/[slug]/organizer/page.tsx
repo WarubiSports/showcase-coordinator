@@ -2,24 +2,10 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import { useParams, useSearchParams } from 'next/navigation'
-import { Check, Download, Loader2, Mail, Phone, RefreshCw } from 'lucide-react'
-
-interface OrganizerPlayer {
-  id: string
-  name: string
-  email: string | null
-  phone: string | null
-  birth_year: number | null
-  position: string | null
-  club: string | null
-  country: string | null
-  parent_name: string | null
-  parent_email: string | null
-  parent_phone: string | null
-  payment_status: string | null
-  registered_at: string | null
-  created_at: string
-}
+import { Download, Loader2, RefreshCw } from 'lucide-react'
+import { PlayerCard } from '@/components/organizer/player-card'
+import type { OrganizerPlayer, SavePlayer } from '@/components/organizer/types'
+import { checkinSummary, doubleNumbers } from '@/lib/checkin'
 
 interface OrganizerEvent {
   id: string
@@ -32,7 +18,7 @@ interface OrganizerEvent {
 
 const CSV_FIELDS: (keyof OrganizerPlayer)[] = [
   'name', 'email', 'phone', 'birth_year', 'position', 'club', 'country',
-  'parent_name', 'parent_email', 'parent_phone', 'payment_status', 'registered_at',
+  'parent_name', 'parent_email', 'parent_phone', 'jersey_number', 'payment_status', 'registered_at',
 ]
 
 const toCsv = (players: OrganizerPlayer[]) =>
@@ -41,7 +27,10 @@ const toCsv = (players: OrganizerPlayer[]) =>
 const shortDate = (iso: string) =>
   new Date(iso + 'T00:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
 
-// Private organizer view: registrations for the event (+ sibling days), paid toggle, CSV export
+const byName = (a: OrganizerPlayer, b: OrganizerPlayer) => a.name.localeCompare(b.name, 'en')
+
+// Private organizer view: registrations for the event (+ sibling days) with the check-in on the day (photo, shirt
+// number, missing parent contact), paid toggle, CSV export
 export default function OrganizerPage() {
   const { slug } = useParams<{ slug: string }>()
   const key = useSearchParams().get('key')
@@ -50,7 +39,6 @@ export default function OrganizerPage() {
   const [activeSlug, setActiveSlug] = useState(slug)
   const [error, setError] = useState<string | null>(null)
   const [isLoading, setIsLoading] = useState(true)
-  const [savingId, setSavingId] = useState<string | null>(null)
 
   const fetchData = useCallback(async () => {
     const res = await fetch(`/api/organizer/${slug}?key=${encodeURIComponent(key ?? '')}`, { cache: 'no-store' })
@@ -76,21 +64,23 @@ export default function OrganizerPage() {
     fetchData().then(apply)
   }, [fetchData, apply])
 
-  const togglePaid = async (player: OrganizerPlayer) => {
-    const next = player.payment_status === 'paid' ? 'pending' : 'paid'
-    setSavingId(player.id)
-    const res = await fetch(`/api/organizer/${slug}/players/${player.id}?key=${encodeURIComponent(key ?? '')}`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ payment_status: next }),
-    })
-    if (res.ok) {
-      setEvents((prev) =>
-        prev.map((e) => ({ ...e, players: e.players.map((p) => (p.id === player.id ? { ...p, payment_status: next } : p)) })),
-      )
-    }
-    setSavingId(null)
+  const playerUrl = (id: string, path = '', params: Record<string, string> = {}) =>
+    `/api/organizer/${slug}/players/${id}${path}?${new URLSearchParams({ key: key ?? '', ...params })}`
+
+  // Sends one change and puts what the server stored into the list
+  const send = async (id: string, url: string, init: RequestInit) => {
+    const res = await fetch(url, init).catch(() => null)
+    if (!res) throw new Error('No connection. Please try again.')
+    const body = await res.json().catch(() => ({}))
+    if (!res.ok) throw new Error(body.error || 'Not saved. Please try again.')
+    setEvents((prev) => prev.map((e) => ({ ...e, players: e.players.map((p) => (p.id === id ? { ...p, ...body } : p)) })))
   }
+
+  const savePlayer: SavePlayer = (id, change) =>
+    send(id, playerUrl(id), { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(change) })
+
+  const savePhoto = (id: string, photo: Blob | null) =>
+    send(id, playerUrl(id, '/photo'), photo ? { method: 'POST', headers: { 'Content-Type': 'image/jpeg' }, body: photo } : { method: 'DELETE' })
 
   const downloadCsv = (event: OrganizerEvent) => {
     const url = URL.createObjectURL(new Blob([toCsv(event.players)], { type: 'text/csv;charset=utf-8' }))
@@ -102,6 +92,8 @@ export default function OrganizerPage() {
   }
 
   const active = events.find((e) => e.slug === activeSlug) ?? events[0]
+  const summary = checkinSummary(active?.players ?? [])
+  const doubles = doubleNumbers(active?.players ?? [])
 
   return (
     <div className="min-h-screen bg-gray-50 text-gray-950">
@@ -121,7 +113,7 @@ export default function OrganizerPage() {
 
       <main className="max-w-3xl mx-auto px-5 py-6">
         <p className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900">
-          Private link. It shows players&apos; and parents&apos; contact details, so please don&apos;t forward it.
+          Private link. It shows players&apos; photos and contact details, so please don&apos;t forward it.
         </p>
 
         {error ? (
@@ -166,41 +158,29 @@ export default function OrganizerPage() {
                     No registrations yet. New sign-ups show up here after a refresh.
                   </p>
                 ) : (
-                  <ul className="mt-3 space-y-2">
-                    {active.players.map((p) => {
-                      const isPaid = p.payment_status === 'paid'
-                      return (
-                        <li key={p.id} className="rounded-md border border-gray-200 bg-white p-4">
-                          <div className="flex items-start justify-between gap-3">
-                            <div className="min-w-0">
-                              <p className="font-semibold">{p.name}</p>
-                              <p className="text-sm text-gray-500">
-                                {[p.birth_year, p.position, p.club, p.country].filter(Boolean).join(' · ') || 'No details'}
-                              </p>
-                            </div>
-                            <button
-                              onClick={() => togglePaid(p)}
-                              disabled={savingId === p.id}
-                              className={`shrink-0 flex items-center gap-1 rounded-md px-3 py-1.5 text-sm font-semibold ${isPaid ? 'bg-green-600 text-white' : 'border border-gray-300 text-gray-700 hover:bg-gray-50'}`}
-                            >
-                              {savingId === p.id ? <Loader2 className="h-4 w-4 animate-spin" /> : isPaid && <Check className="h-4 w-4" />}
-                              {isPaid ? 'Paid' : 'Mark paid'}
-                            </button>
-                          </div>
-                          <div className="mt-3 grid gap-1 text-sm sm:grid-cols-2">
-                            {p.email && <a href={`mailto:${p.email}`} className="flex items-center gap-1.5 text-gray-700 hover:underline"><Mail className="h-3.5 w-3.5" />{p.email}</a>}
-                            {p.phone && <a href={`tel:${p.phone}`} className="flex items-center gap-1.5 text-gray-700 hover:underline"><Phone className="h-3.5 w-3.5" />{p.phone}</a>}
-                          </div>
-                          {(p.parent_name || p.parent_email || p.parent_phone) && (
-                            <div className="mt-2 border-t border-gray-100 pt-2 text-sm text-gray-600">
-                              <span className="font-medium text-gray-800">Parent:</span>{' '}
-                              {[p.parent_name, p.parent_email, p.parent_phone].filter(Boolean).join(' · ')}
-                            </div>
-                          )}
-                        </li>
-                      )
-                    })}
-                  </ul>
+                  <>
+                    <p className="mt-1 text-sm text-gray-600">
+                      Checked in: {summary.photos} with photo, {summary.numbers} with shirt number.
+                      {summary.parentsMissing > 0 && ` Parent email missing: ${summary.parentsMissing}.`}
+                    </p>
+                    <p className="mt-1 text-xs text-gray-500">Ask before you take a photo. Only this link and our staff can see it.</p>
+                    {doubles.length > 0 && (
+                      <p role="alert" className="mt-2 rounded-md bg-red-50 px-3 py-2 text-sm font-medium text-red-800">
+                        Given out twice: number {doubles.join(', ')}. Please change one of them.
+                      </p>
+                    )}
+                    <ul className="mt-3 space-y-2">
+                      {[...active.players].sort(byName).map((p) => (
+                        <PlayerCard
+                          key={p.id}
+                          player={p}
+                          photoSrc={p.photo ? playerUrl(p.id, '/photo', { v: p.photo }) : null}
+                          onSave={savePlayer}
+                          onPhoto={savePhoto}
+                        />
+                      ))}
+                    </ul>
+                  </>
                 )}
 
                 {payment && (

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase-admin'
 import { isValidOrganizerKey, organizerSlugs } from '@/lib/organizer-link'
 import { getEventOverride } from '@/lib/event-overrides'
+import { photoVersions } from '@/lib/checkin-photo'
 
 export const dynamic = 'force-dynamic'
 
@@ -22,14 +23,18 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ slug
 
   const { data: players, error: playersError } = await db
     .from('showcase_players')
-    .select('id, event_id, name, email, phone, birth_year, position, club, country, parent_name, parent_email, parent_phone, payment_status, registered_at, created_at')
+    .select('id, event_id, name, email, phone, birth_year, position, club, country, parent_name, parent_email, parent_phone, jersey_number, payment_status, registered_at, created_at')
     .in('event_id', (events ?? []).map((e) => e.id))
     .order('created_at')
   if (playersError) return NextResponse.json({ error: playersError.message }, { status: 500 })
 
+  // photo: when the check-in photo was taken, null without one
+  const photos = Object.assign({}, ...(await Promise.all((events ?? []).map((e) => photoVersions(db, e.id))))) as Record<string, string>
+  const withPhoto = (players ?? []).map((p) => ({ ...p, photo: photos[p.id] ?? null }))
+
   return NextResponse.json(
     {
-      events: (events ?? []).map((e) => ({ ...e, players: (players ?? []).filter((p) => p.event_id === e.id) })),
+      events: (events ?? []).map((e) => ({ ...e, players: withPhoto.filter((p) => p.event_id === e.id) })),
       payment: getEventOverride(slug).payment ?? null,
     },
     { headers: { 'Cache-Control': 'no-store' } },

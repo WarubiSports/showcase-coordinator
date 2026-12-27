@@ -21,7 +21,7 @@ const subscribeNothing = () => () => {}
 // and is only hidden, so switching station or searching never loses what is typed but not yet saved.
 export default function SelectionTestsPage() {
   const { currentEvent } = useEvent()
-  const { players, isLoading, error, migrationPending, refetch, saveScore } = useSelectionTests(currentEvent?.id)
+  const { players, photoUrl, isLoading, error, migrationPending, refetch, saveScore } = useSelectionTests(currentEvent?.id)
   const evaluations = useEvaluations(currentEvent?.id)
   const [picked, setPicked] = useState<Station | null>(null)
   const [query, setQuery] = useState('')
@@ -91,7 +91,7 @@ export default function SelectionTestsPage() {
         {isLoading && players.length === 0 ? (
           <Loader2 className="mx-auto h-6 w-6 animate-spin text-muted-foreground" />
         ) : players.length === 0 ? (
-          !error && <div className="rounded-lg border border-dashed p-8 text-center text-muted-foreground">Noch keine Zusagen für dieses Event.</div>
+          !error && <div className="rounded-lg border border-dashed p-8 text-center text-muted-foreground">Noch keine Zusagen oder Anmeldungen für dieses Event.</div>
         ) : (
           <>
             <StationBar
@@ -121,6 +121,7 @@ export default function SelectionTestsPage() {
                   <div hidden={station !== 'evaluation'}>
                     <EvaluationRow
                       player={p}
+                      photoUrl={photoUrl(p.id)}
                       scout={scout}
                       entries={entriesOf(p.id)}
                       open={openEvaluation === p.id}

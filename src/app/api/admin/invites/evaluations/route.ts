@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase-admin'
 import { staffFirstAuth } from '@/lib/staff-auth'
 import { isSameOriginJsonRequest } from '@/lib/admin-db-core'
+import { isOnRoster, loadRoster } from '@/lib/event-roster'
 import { parseEvaluationRequest, readStoredNote, scoutNameOf, toStoredNote } from '@/lib/selection-evaluation-note'
 import type { EvaluationEntry } from '@/lib/selection-evaluation'
 
@@ -31,13 +32,13 @@ export async function GET(req: NextRequest) {
 
   const db = createAdminClient()
   const [roster, notes] = await Promise.all([
-    db.from('showcase_invites').select('player_id').eq('event_id', eventId).eq('status', 'accepted').not('player_id', 'is', null),
+    loadRoster(db, eventId, 'id'),
     db.from('scouting_event_notes').select('player_id, scout_name, note, version, updated_at').eq('event_id', eventId).order('updated_at', { ascending: false }),
   ])
   if (roster.error || notes.error) return unavailable()
 
   // Only notes about players of this event's Kader
-  const kader = new Set((roster.data ?? []).map((r) => String(r.player_id)))
+  const kader = new Set(roster.players.map((p) => String(p.id)))
   const entries: EvaluationEntry[] = (notes.data ?? [])
     .filter((r) => kader.has(String(r.player_id)))
     .map((r) => ({
@@ -63,13 +64,13 @@ export async function POST(req: NextRequest) {
   const { eventId, playerId, expectedVersion, note } = parsed
 
   const db = createAdminClient()
-  // Only a player of this event's Kader: an accepted invite of the event links to the sign-up
-  const [link, own] = await Promise.all([
-    db.from('showcase_invites').select('id').eq('event_id', eventId).eq('player_id', playerId).eq('status', 'accepted').limit(1),
+  // Only a player of this event's Kader
+  const [member, own] = await Promise.all([
+    isOnRoster(db, eventId, playerId),
     db.from('scouting_event_notes').select('note').eq('event_id', eventId).eq('player_id', playerId).eq('scout_name', scout).maybeSingle(),
   ])
-  if (link.error || own.error) return unavailable()
-  if (!link.data?.length) return NextResponse.json({ error: 'Spieler ist nicht im Kader dieses Events' }, { status: 404 })
+  if (member.error || own.error) return unavailable()
+  if (!member.onRoster) return NextResponse.json({ error: 'Spieler ist nicht im Kader dieses Events' }, { status: 404 })
 
   const stored = toStoredNote(note, own.data?.note, new Date().toISOString())
   const { data, error } = await db.rpc('save_scouting_event_note', {

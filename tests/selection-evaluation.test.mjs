@@ -33,6 +33,7 @@ const EVENT = '91cd147c-2937-40a6-b385-305ccbd68cf6'
 const P1 = '11111111-1111-4111-8111-111111111111'
 const P2 = '22222222-2222-4222-8222-222222222222'
 const OUTSIDER = '44444444-4444-4444-8444-444444444444'
+const DIRECT = '55555555-5555-4555-8555-555555555555' // signed up on the public page, no invite
 const input = (patch = {}) => ({ ...shared.emptyEvaluation(), ...patch })
 const request = (patch = {}) => ({ eventId: EVENT, playerId: P1, expectedVersion: 0, note: input(), ...patch })
 
@@ -102,7 +103,9 @@ const fakeDb = ({ invariant = null, rpcError = false, seed = [] } = {}) => {
     calls.push(q)
     const eq = (col) => q.ops.find((o) => o[0] === 'eq' && o[1] === col)?.[2]
     const select = q.ops.find((o) => o[0] === 'select')?.[1]
-    if (q.table === 'showcase_invites' && select === 'player_id') return { data: [{ player_id: P1 }, { player_id: P2 }], error: null }
+    if (q.table === 'showcase_invites' && select.includes('player:showcase_players(')) return { data: [P1, P2].map((id) => ({ player_id: id, player: { id } })), error: null }
+    // The sign-ups that did not come from an invite, all of them or one by id
+    if (q.table === 'showcase_players') return { data: eq('event_id') === EVENT && [undefined, DIRECT].includes(eq('id')) ? [{ id: DIRECT }] : [], error: null }
     if (q.table === 'showcase_invites') return { data: [P1, P2].includes(eq('player_id')) && eq('event_id') === EVENT ? [{ id: 'i' }] : [], error: null }
     if (q.table === 'scouting_event_notes' && q.ops.some((o) => o[0] === 'maybeSingle')) {
       const row = rows.find((r) => r.event_id === eq('event_id') && r.player_id === eq('player_id') && r.scout_name === eq('scout_name'))
@@ -155,6 +158,7 @@ const routeWith = (db) => loadSource('../src/app/api/admin/invites/evaluations/r
   '@/lib/supabase-admin': { createAdminClient: () => db.client },
   '@/lib/staff-auth': staffAuth,
   '@/lib/admin-db-core': dbCore,
+  '@/lib/event-roster': loadSource('../src/lib/event-roster.ts', {}),
   '@/lib/selection-evaluation-note': note,
 })
 
@@ -222,6 +226,14 @@ test('POST: saves under the session name with versions; a stale version is a 409
   // A colleague's note on the same player is a separate row under the colleague's name
   await post(route, request(), asStaff({ ...STAFF, id: 's2', full_name: 'Testtrainer Drei' }))
   assert.deepEqual(db.rows.filter((r) => r.player_id === P1).map((r) => r.scout_name).sort(), ['Testtrainer Drei', 'Testtrainer Eins'])
+})
+
+test('a player who signed up without an invite can be evaluated, and the note comes back', async () => {
+  const db = fakeDb()
+  const route = routeWith(db)
+  assert.equal((await post(route, request({ playerId: DIRECT, note: input({ positive: 'Good first touch' }) }))).status, 200)
+  const body = await (await get(route, asStaff())).json()
+  assert.equal(body.entries.find((e) => e.playerId === DIRECT).note.positive, 'Good first touch')
 })
 
 test('POST: the function\'s refusals and failures come back as clear errors', async () => {

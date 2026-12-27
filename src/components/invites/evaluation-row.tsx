@@ -10,6 +10,8 @@ import type { EvaluationEntry, EvaluationInput } from '@/lib/selection-evaluatio
 
 interface EvaluationRowProps {
   player: SelectionTestPlayer
+  // The check-in photo, so the evaluator is sure who this is
+  photoUrl: string | null
   scout: string | null
   entries: EvaluationEntry[]
   open: boolean
@@ -21,7 +23,7 @@ interface EvaluationRowProps {
 
 // Bewertung station: one line per player with its state; tapping opens the evaluation below it. The panel stays
 // mounted while closed, so a typed but unsaved evaluation is kept, and the line then says "Nicht gespeichert".
-export const EvaluationRow = ({ player, scout, entries, open, onToggle, onSave, onUnsavedChange }: EvaluationRowProps) => {
+export const EvaluationRow = ({ player, photoUrl, scout, entries, open, onToggle, onSave, onUnsavedChange }: EvaluationRowProps) => {
   const [dirty, setDirtyState] = useState(false)
   const setDirty = useCallback((d: boolean) => {
     setDirtyState(d)
@@ -41,6 +43,8 @@ export const EvaluationRow = ({ player, scout, entries, open, onToggle, onSave, 
   return (
     <div ref={ref} className="scroll-mt-60 rounded-lg border bg-card">
       <button type="button" aria-expanded={open} onClick={toggle} className="flex min-h-12 w-full items-center gap-2 px-3 py-2 text-left">
+        {/* eslint-disable-next-line @next/next/no-img-element -- behind the staff login, not for the image optimizer */}
+        {photoUrl && <img src={photoUrl} alt="" loading="lazy" className="size-11 shrink-0 rounded-md object-cover" />}
         <PlayerName player={player} />
         <span className="ml-auto shrink-0 text-xs">
           {dirty ? (
@@ -55,6 +59,8 @@ export const EvaluationRow = ({ player, scout, entries, open, onToggle, onSave, 
         <ChevronDown className={cn('h-4 w-4 shrink-0 text-muted-foreground transition-transform', open && 'rotate-180')} />
       </button>
       <div hidden={!open} className="border-t px-3 py-3">
+        {/* eslint-disable-next-line @next/next/no-img-element -- as above */}
+        {photoUrl && <img src={photoUrl} alt={`Foto von ${player.name}`} loading="lazy" className="mb-3 size-40 rounded-lg object-cover" />}
         <EvaluationPanel playerId={player.id} scout={scout} entries={entries} onSave={onSave} onDirtyChange={setDirty} />
       </div>
     </div>

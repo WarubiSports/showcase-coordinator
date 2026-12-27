@@ -52,6 +52,8 @@ This app now uses the shared Supabase project `umblyhwumtadlvgccdwg` (migrated f
 | `/feedback` | Bug/feature requests with screenshots |
 | `/settings` | User/app settings |
 | `/event/[slug]` | Public event page (slug-locked, with registration) |
+| `/event/[slug]/organizer?key=…` | Organizer's private list (no login, key in the link): sign-ups, paid toggle, CSV, and the check-in on the day (photo, shirt number, missing parent contact) |
+| `/invites/tests` | Pitch-side tests and staff evaluations; players = accepted invites plus direct sign-ups (`src/lib/event-roster.ts`) |
 | `/event/[slug]/manage` | Scout coordinator access to an event |
 | `/api/registration-email` | Registration email API route |
 
@@ -81,6 +83,9 @@ This app now uses the shared Supabase project `umblyhwumtadlvgccdwg` (migrated f
 - `showcase_materials` - Event materials
 - `showcase_venue_zones` - Venue zones (rotation is a column here, not a separate table)
 - `showcase_venue_settings` - Venue configuration
+
+## Check-in photos
+Private bucket `showcase-checkin` on Warubi Core, path `<event_id>/<player_id>.jpg`, no storage policy: only the server (service role) reads or writes it. Photos are served through `/api/organizer/[slug]/players/[id]/photo` (organizer key) and `/api/admin/invites/photo` (staff or admin login). The players are minors: never make the bucket public and never hand out storage links.
 
 ## Hook Pattern
 Data hooks follow `use-tasks.ts`: Supabase fetch with joins, filter support, CRUD methods, activity logging on writes.

@@ -24,6 +24,8 @@ const call = async <T,>(url: string, init?: RequestInit): Promise<T> => {
 // The Kader of one event with its test values; each save writes one field of one player
 export const useSelectionTests = (eventId: string | undefined) => {
   const [players, setPlayers] = useState<SelectionTestPlayer[]>([])
+  // When each player's check-in photo was taken, by player id; no entry: no photo
+  const [photos, setPhotos] = useState<Record<string, string>>({})
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [migrationPending, setMigrationPending] = useState(false)
@@ -38,11 +40,12 @@ export const useSelectionTests = (eventId: string | undefined) => {
     setError(null)
     try {
       if (!eventId) { setPlayers([]); return }
-      const body = await call<{ players: SelectionTestPlayer[]; migrationPending: boolean }>(
+      const body = await call<{ players: SelectionTestPlayer[]; photos: Record<string, string>; migrationPending: boolean }>(
         `/api/admin/invites/tests?event_id=${encodeURIComponent(eventId)}`,
       )
       if (load !== lastLoad.current) return
       setPlayers((prev) => mergeFetched(body.players, prev, TEST_FIELDS, (id, f) => queue.touchedSince(`${id}:${f}`, since)))
+      setPhotos(body.photos)
       setMigrationPending(body.migrationPending)
     } catch (err) {
       if (load === lastLoad.current) setError(err instanceof Error ? err.message : 'Kader konnte nicht geladen werden')
@@ -83,5 +86,8 @@ export const useSelectionTests = (eventId: string | undefined) => {
     return 'applied'
   }
 
-  return { players, isLoading, error, migrationPending, refetch: fetchRoster, saveScore }
+  const photoUrl = (playerId: string): string | null =>
+    photos[playerId] ? `/api/admin/invites/photo?${new URLSearchParams({ event_id: eventId ?? '', player_id: playerId, v: photos[playerId] })}` : null
+
+  return { players, photoUrl, isLoading, error, migrationPending, refetch: fetchRoster, saveScore }
 }
