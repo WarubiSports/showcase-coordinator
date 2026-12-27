@@ -5,6 +5,7 @@ import { useParams, useSearchParams } from 'next/navigation'
 import { Loader2, RefreshCw } from 'lucide-react'
 import { DayList } from '@/components/organizer/day-list'
 import { useOrganizerList } from '@/hooks/use-organizer-list'
+import { useUnsavedGuard } from '@/hooks/use-unsaved-guard'
 
 const shortDate = (iso: string) =>
   new Date(iso + 'T00:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
@@ -16,6 +17,7 @@ export default function OrganizerPage() {
   const key = useSearchParams().get('key') ?? ''
   const { events, payment, photosFailed, error, isLoading, refresh, savePlayer, savePhoto, photoSrc } = useOrganizerList(slug, key)
   const [activeSlug, setActiveSlug] = useState(slug)
+  useUnsavedGuard()
   const active = events.find((e) => e.slug === activeSlug) ?? events[0]
 
   return (

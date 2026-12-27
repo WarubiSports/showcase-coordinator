@@ -6,7 +6,6 @@ import { AlertCircle, Check, Loader2 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { fieldLabel, formatScore, parseScoreText, validateScore, type TestField } from '@/lib/selection-tests'
 import { adoptServerValue, type SaveOutcome } from '@/lib/score-sync'
-import { ScoreConflictError, ShirtChangedError } from '@/hooks/use-selection-tests'
 
 type SaveState = 'idle' | 'saving' | 'saved' | 'error'
 
@@ -61,8 +60,15 @@ export const ScoreInput = ({ field, value, shirt, placeholder, disabled, onSave 
     inFlight.current++
     setState('saving')
     try {
+      const outcome = await onSave(parsed.value, seenRef.current)
       // 'stale': a newer save of this field is on its way and decides what shows
-      if ((await onSave(parsed.value, seenRef.current)) === 'stale') return
+      if (outcome === 'stale') return
+      if (outcome === 'declined') {
+        // Not wanted anymore: the field shows what is stored, and nothing is left that could be sent again
+        toast.error(`${fieldLabel(field)}: ${sent.trim() || 'leer'} wurde nicht gespeichert`)
+        if (draftRef.current === sent) setDraft(null)
+        return setState('idle')
+      }
       if (adoptServerValue(sent, draftRef.current, focusedRef.current)) {
         setDraft(null)
         setState('saved')
@@ -71,14 +77,7 @@ export const ScoreInput = ({ field, value, shirt, placeholder, disabled, onSave 
         setState('idle')
       }
     } catch (err) {
-      if (err instanceof ScoreConflictError) {
-        seenRef.current = { ...seenRef.current, value: err.current }
-        fail(`${fieldLabel(field)}: Wert wurde inzwischen von jemand anderem geändert: ${formatScore(err.current) || 'leer'}. Bitte prüfen.`)
-      } else {
-        // The message asks to check who is meant; saving again then goes through
-        if (err instanceof ShirtChangedError) seenRef.current = { ...seenRef.current, shirt: null }
-        fail(err instanceof Error ? err.message : 'Speichern hat nicht geklappt')
-      }
+      fail(err instanceof Error ? err.message : 'Speichern hat nicht geklappt')
     } finally {
       inFlight.current--
     }

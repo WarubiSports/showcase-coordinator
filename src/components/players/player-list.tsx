@@ -1,23 +1,19 @@
 'use client'
 
-import { useState } from 'react'
-import { Pencil, Trash2, ChevronDown, ChevronUp } from 'lucide-react'
+import Link from 'next/link'
+import { Pencil, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
 import { Card, CardContent } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Skeleton } from '@/components/ui/skeleton'
 import { getBest } from '@/lib/selection-tests'
 import type { Player, PaymentStatus } from '@/types'
 
-type ScoreField = 'broad_jump_1' | 'broad_jump_2' | 'sprint_1' | 'sprint_2' | 'high_jump_1' | 'high_jump_2'
-
 interface PlayerListProps {
   players: Player[]
   isLoading: boolean
   onEdit: (player: Player) => void
   onDelete: (id: string) => void
-  onUpdateScores: (id: string, scores: Partial<Player>, expected: Partial<Player>) => Promise<boolean>
   onTogglePayment: (id: string, currentStatus: PaymentStatus) => void
 }
 
@@ -40,45 +36,16 @@ function PlayerCard({
   player,
   onEdit,
   onDelete,
-  onUpdateScores,
   onTogglePayment,
 }: {
   player: Player
   onEdit: () => void
   onDelete: () => void
-  onUpdateScores: (scores: Partial<Player>, expected: Partial<Player>) => Promise<boolean>
   onTogglePayment: () => void
 }) {
-  const [expanded, setExpanded] = useState(false)
-  // Only what is being typed, with the value shown before; every other field follows the player (the testers write the
-  // broad jump too, on /invites/tests)
-  const [drafts, setDrafts] = useState<Partial<Record<ScoreField, { text: string; was: number | null }>>>({})
-  const textOf = (field: ScoreField) => drafts[field]?.text ?? player[field]?.toString() ?? ''
-  const scores = {
-    broad_jump_1: textOf('broad_jump_1'),
-    broad_jump_2: textOf('broad_jump_2'),
-    sprint_1: textOf('sprint_1'),
-    sprint_2: textOf('sprint_2'),
-    high_jump_1: textOf('high_jump_1'),
-    high_jump_2: textOf('high_jump_2'),
-  }
-
   const bestBroadJump = getBest(player.broad_jump_1, player.broad_jump_2)
   const bestSprint = getBest(player.sprint_1, player.sprint_2, true)
   const bestHighJump = getBest(player.high_jump_1, player.high_jump_2)
-
-  const handleScoreChange = (field: ScoreField, text: string) => {
-    setDrafts((prev) => ({ ...prev, [field]: { text, was: prev[field] ? prev[field].was : player[field] ?? null } }))
-  }
-
-  const handleScoreBlur = async (field: ScoreField) => {
-    const draft = drafts[field]
-    if (!draft) return
-    const numValue = draft.text ? parseFloat(draft.text) : null
-    if (numValue !== draft.was && !(await onUpdateScores({ [field]: numValue }, { [field]: draft.was }))) return
-    // Saved: the player shows it now. Something newer typed in the meantime stays, on top of what was just saved.
-    setDrafts((prev) => ({ ...prev, [field]: prev[field] && prev[field].text !== draft.text ? { ...prev[field], was: numValue } : undefined }))
-  }
 
   return (
     <Card>
@@ -145,120 +112,15 @@ function PlayerCard({
           </div>
         </div>
 
-        {/* Expand/collapse for score entry */}
-        <Button
-          variant="ghost"
-          size="sm"
-          className="mt-2 w-full"
-          onClick={() => setExpanded(!expanded)}
-        >
-          {expanded ? (
-            <>
-              <ChevronUp className="mr-2 h-4 w-4" /> Hide Scores
-            </>
-          ) : (
-            <>
-              <ChevronDown className="mr-2 h-4 w-4" /> Enter Scores
-            </>
-          )}
-        </Button>
-
-        {expanded && (
-          <div className="mt-3 space-y-3 border-t pt-3">
-            {/* Broad Jump */}
-            <div>
-              <div className="mb-1 text-xs font-medium text-muted-foreground">Broad Jump (cm)</div>
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <Input
-                    type="number"
-                    step="0.1"
-                    placeholder="Try 1"
-                    value={scores.broad_jump_1}
-                    onChange={(e) => handleScoreChange('broad_jump_1', e.target.value)}
-                    onBlur={() => handleScoreBlur('broad_jump_1')}
-                    className="h-8 text-sm"
-                  />
-                </div>
-                <div>
-                  <Input
-                    type="number"
-                    step="0.1"
-                    placeholder="Try 2"
-                    value={scores.broad_jump_2}
-                    onChange={(e) => handleScoreChange('broad_jump_2', e.target.value)}
-                    onBlur={() => handleScoreBlur('broad_jump_2')}
-                    className="h-8 text-sm"
-                  />
-                </div>
-              </div>
-            </div>
-
-            {/* Sprint */}
-            <div>
-              <div className="mb-1 text-xs font-medium text-muted-foreground">Sprint (seconds)</div>
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <Input
-                    type="number"
-                    step="0.01"
-                    placeholder="Try 1"
-                    value={scores.sprint_1}
-                    onChange={(e) => handleScoreChange('sprint_1', e.target.value)}
-                    onBlur={() => handleScoreBlur('sprint_1')}
-                    className="h-8 text-sm"
-                  />
-                </div>
-                <div>
-                  <Input
-                    type="number"
-                    step="0.01"
-                    placeholder="Try 2"
-                    value={scores.sprint_2}
-                    onChange={(e) => handleScoreChange('sprint_2', e.target.value)}
-                    onBlur={() => handleScoreBlur('sprint_2')}
-                    className="h-8 text-sm"
-                  />
-                </div>
-              </div>
-            </div>
-
-            {/* High Jump */}
-            <div>
-              <div className="mb-1 text-xs font-medium text-muted-foreground">High Jump (cm)</div>
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <Input
-                    type="number"
-                    step="0.1"
-                    placeholder="Try 1"
-                    value={scores.high_jump_1}
-                    onChange={(e) => handleScoreChange('high_jump_1', e.target.value)}
-                    onBlur={() => handleScoreBlur('high_jump_1')}
-                    className="h-8 text-sm"
-                  />
-                </div>
-                <div>
-                  <Input
-                    type="number"
-                    step="0.1"
-                    placeholder="Try 2"
-                    value={scores.high_jump_2}
-                    onChange={(e) => handleScoreChange('high_jump_2', e.target.value)}
-                    onBlur={() => handleScoreBlur('high_jump_2')}
-                    className="h-8 text-sm"
-                  />
-                </div>
-              </div>
-            </div>
-          </div>
-        )}
+        <Link href="/invites/tests" className="mt-2 block text-center text-xs text-muted-foreground underline">
+          Enter results under Tests
+        </Link>
       </CardContent>
     </Card>
   )
 }
 
-export function PlayerList({ players, isLoading, onEdit, onDelete, onUpdateScores, onTogglePayment }: PlayerListProps) {
+export function PlayerList({ players, isLoading, onEdit, onDelete, onTogglePayment }: PlayerListProps) {
   if (isLoading) {
     return (
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -285,7 +147,6 @@ export function PlayerList({ players, isLoading, onEdit, onDelete, onUpdateScore
           player={player}
           onEdit={() => onEdit(player)}
           onDelete={() => onDelete(player.id)}
-          onUpdateScores={(scores, expected) => onUpdateScores(player.id, scores, expected)}
           onTogglePayment={() => onTogglePayment(player.id, player.payment_status)}
         />
       ))}

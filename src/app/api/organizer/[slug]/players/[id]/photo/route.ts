@@ -13,7 +13,7 @@ const seenIn = (req: NextRequest) => req.nextUrl.searchParams.get('seen') || nul
 
 const answer = (result: PhotoChange) => {
   if (result.status === 'done') return NextResponse.json({ photo: result.photo })
-  if (result.status === 'failed') return NextResponse.json({ error: 'The photo was not saved. Please try again.' }, { status: 500 })
+  if (result.status === 'failed') return NextResponse.json({ error: 'That was not confirmed. Please try again.' }, { status: 500 })
   const error = result.photo ? 'Another photo was saved in the meantime.' : 'The photo was removed in the meantime.'
   return NextResponse.json({ error, current: { photo: result.photo } }, { status: 409 })
 }
@@ -36,8 +36,10 @@ export async function POST(req: NextRequest, { params }: Context) {
   // Deleted while the photo was on its way: no photo stays behind without a player
   const member = await isOnRoster(db, player.event_id, player.id)
   if (member.error || member.onRoster) return answer(result)
-  await removePhotos(db, player.event_id, player.id)
-  return NextResponse.json({ error: 'Registration not found' }, { status: 404 })
+  const cleared = await removePhotos(db, player.event_id, player.id)
+  if (cleared.status === 'done') return NextResponse.json({ error: 'Registration not found' }, { status: 404 })
+  console.error(`Check the photo folder ${player.event_id} for deleted player ${player.id}`)
+  return NextResponse.json({ error: 'This player was deleted, but the photo could not be removed. Please tell Warubi.' }, { status: 500 })
 }
 
 export async function DELETE(req: NextRequest, { params }: Context) {

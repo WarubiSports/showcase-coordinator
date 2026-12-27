@@ -16,7 +16,7 @@ export interface OrganizerPlayer {
   payment_status: string | null
   registered_at: string | null
   created_at: string
-  // When the check-in photo was taken; null without one
+  // Which check-in photo there is; null without one
   photo: string | null
 }
 

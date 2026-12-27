@@ -5,7 +5,8 @@
 // it conflicts too rather than overwrite someone else's value unseen. Answers therefore arrive in order; only the
 // answer to the latest save decides what the input shows. A roster reload keeps the fields saved since it started.
 
-export type SaveOutcome = 'applied' | 'stale'
+// declined: someone else's value or number was in the way, and the tester chose not to save
+export type SaveOutcome = 'applied' | 'stale' | 'declined'
 export type SaveResult = { stored: number | null; conflict: boolean }
 export type Settled = { ok: true; result: SaveResult; latest: boolean } | { ok: false; error: unknown; latest: boolean }
 

@@ -8,7 +8,6 @@ import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { ChoiceButtons } from '@/components/invites/choice-buttons'
 import { VersionConflictError } from '@/hooks/use-evaluations'
-import { ShirtChangedError } from '@/hooks/use-selection-tests'
 import {
   COLLEGE_FIT, OUTCOMES, RATING_KEYS, RATING_LABELS, TEXT_LIMITS, formAfterServerChange, inputOf, savedAtLabel,
   type EvaluationEntry, type EvaluationInput, type RatingKey,
@@ -30,7 +29,7 @@ interface EvaluationFormProps {
 // The signed-in staff member's own evaluation of one player, saved with "Speichern" against the version last seen.
 // When the stored note changes (save, reload, conflict) unsaved edits stay; an untouched form shows the new note.
 // Edits keep the version and the shirt number they began with, so a plain reload cannot hide that the note was saved
-// elsewhere or that someone else wears the number now: the first "Speichern" says so, only the next one goes through.
+// elsewhere (the first "Speichern" says so, only the next one replaces it) or that the number moved (it then asks).
 export const EvaluationForm = ({ scout, own, shirt, onSave, onDirtyChange }: EvaluationFormProps) => {
   const [form, setForm] = useState<EvaluationInput>(() => inputOf(own?.note))
   const [seen, setSeen] = useState(own)
@@ -58,7 +57,6 @@ export const EvaluationForm = ({ scout, own, shirt, onSave, onDirtyChange }: Eva
       toast.success('Bewertung gespeichert')
     } catch (err) {
       if (err instanceof VersionConflictError) setVersion(err.version)
-      if (err instanceof ShirtChangedError) setSeenShirt(null)
       toast.error(err instanceof Error ? err.message : 'Speichern hat nicht geklappt')
     } finally {
       setSaving(false)

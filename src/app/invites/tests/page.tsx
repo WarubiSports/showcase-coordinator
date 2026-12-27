@@ -1,17 +1,17 @@
 'use client'
 
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useCallback, useState, useSyncExternalStore } from 'react'
 import { Loader2, RefreshCw } from 'lucide-react'
 import { AppShell } from '@/components/app-shell'
 import { Button } from '@/components/ui/button'
 import { StationBar } from '@/components/invites/station-bar'
 import { PairRow, SprintRow } from '@/components/invites/station-rows'
 import { EvaluationRow } from '@/components/invites/evaluation-row'
-import { ShirtChangedError, useSelectionTests } from '@/hooks/use-selection-tests'
+import { useSelectionTests } from '@/hooks/use-selection-tests'
 import { useEvaluations } from '@/hooks/use-evaluations'
+import { useUnsavedGuard } from '@/hooks/use-unsaved-guard'
 import { useEvent } from '@/contexts/event-context'
 import { hasStationValue, isStation, matchesSearch, type Station } from '@/lib/test-stations'
-import type { EvaluationInput } from '@/lib/selection-evaluation'
 import type { ShowcaseEvent } from '@/types'
 
 const STATION_KEY = 'selection-tests-station'
@@ -28,9 +28,9 @@ export default function SelectionTestsPage() {
 }
 
 const EventTests = ({ currentEvent }: { currentEvent: ShowcaseEvent | null }) => {
-  const { askBeforeLeaving } = useEvent()
+  useUnsavedGuard()
   const { players, photoUrl, photosFailed, isLoading, error, migrationPending, refetch, saveScore } = useSelectionTests(currentEvent?.id)
-  const evaluations = useEvaluations(currentEvent?.id)
+  const evaluations = useEvaluations(currentEvent?.id, refetch)
   const [picked, setPicked] = useState<Station | null>(null)
   const [query, setQuery] = useState('')
   const [openEvaluation, setOpenEvaluation] = useState<string | null>(null)
@@ -52,15 +52,6 @@ const EventTests = ({ currentEvent }: { currentEvent: ShowcaseEvent | null }) =>
     evaluations.refetch()
   }
 
-  const saveEvaluation = async (playerId: string, note: EvaluationInput, expectedVersion: number, shirt: number | null) => {
-    try {
-      return await evaluations.saveEvaluation(playerId, note, expectedVersion, shirt)
-    } catch (err) {
-      if (err instanceof ShirtChangedError) refetch()
-      throw err
-    }
-  }
-
   const { scout } = evaluations
   const entriesOf = (id: string) => evaluations.entries.filter((e) => e.playerId === id)
   const counts: Record<Station, number> = {
@@ -72,26 +63,9 @@ const EventTests = ({ currentEvent }: { currentEvent: ShowcaseEvent | null }) =>
   const visible = players.filter((p) => matchesSearch(p, query))
   const unsavedCount = players.filter((p) => unsaved[p.id]).length
 
-  // An evaluation, or a value typed, on its way or not accepted: a reload, closing the tab (where the browser supports
-  // it) and picking another event, which empties this page, ask first
-  const page = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    const isUnsaved = () => unsavedCount > 0 || !!page.current?.querySelector('[data-unsaved]')
-    const warn = (e: BeforeUnloadEvent) => {
-      if (isUnsaved()) e.preventDefault()
-    }
-    window.addEventListener('beforeunload', warn)
-    const takeBack = askBeforeLeaving((nextId) =>
-      nextId !== currentEvent?.id && isUnsaved() ? 'Hier ist noch etwas nicht gespeichert. Trotzdem das Event wechseln?' : null)
-    return () => {
-      window.removeEventListener('beforeunload', warn)
-      takeBack()
-    }
-  }, [askBeforeLeaving, unsavedCount, currentEvent?.id])
-
   return (
     <AppShell>
-      <div ref={page} className="mx-auto max-w-xl space-y-3 pb-24">
+      <div className="mx-auto max-w-xl space-y-3 pb-24">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <h1 className="text-2xl font-bold">Tests</h1>
@@ -152,7 +126,7 @@ const EventTests = ({ currentEvent }: { currentEvent: ShowcaseEvent | null }) =>
                       entries={entriesOf(p.id)}
                       open={openEvaluation === p.id}
                       onToggle={() => setOpenEvaluation((id) => (id === p.id ? null : p.id))}
-                      onSave={saveEvaluation}
+                      onSave={evaluations.saveEvaluation}
                       onUnsavedChange={markUnsaved}
                     />
                   </div>

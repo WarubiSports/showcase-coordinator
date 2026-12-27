@@ -383,6 +383,7 @@ test('PATCH: a player who wears another number by now is a 409 before anything i
   const body = await res.json()
   assert.equal(body.error, 'shirt_changed')
   assert.match(body.message, /Trikotnummer/)
+  assert.equal(body.shirt, 10, 'the number now, for the question to the tester')
   assert.equal(db.players[P1].agility_2, undefined)
   assert.equal((await save(P1, 10)).status, 200)
   assert.equal((await save(DIRECT, null)).status, 200, 'no number on the page yet: nothing to mix up')

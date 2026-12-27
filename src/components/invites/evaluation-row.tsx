@@ -16,7 +16,7 @@ interface EvaluationRowProps {
   entries: EvaluationEntry[]
   open: boolean
   onToggle: () => void
-  onSave: (playerId: string, note: EvaluationInput, expectedVersion: number, shirt: number | null) => Promise<number>
+  onSave: (player: SelectionTestPlayer, note: EvaluationInput, expectedVersion: number, shirt: number | null) => Promise<number>
   // Tells the page which players hold an unsaved evaluation, so the bar can warn from every station
   onUnsavedChange: (playerId: string, unsaved: boolean) => void
 }
@@ -41,7 +41,7 @@ export const EvaluationRow = ({ player, photoUrl, scout, entries, open, onToggle
   }
 
   return (
-    <div ref={ref} className="scroll-mt-60 rounded-lg border bg-card">
+    <div ref={ref} data-unsaved={dirty || undefined} className="scroll-mt-60 rounded-lg border bg-card">
       <button type="button" aria-expanded={open} onClick={toggle} className="flex min-h-12 w-full items-center gap-2 px-3 py-2 text-left">
         {/* eslint-disable-next-line @next/next/no-img-element -- behind the staff login, not for the image optimizer */}
         {photoUrl && <img src={photoUrl} alt="" loading="lazy" className="size-11 shrink-0 rounded-md object-cover" />}
@@ -61,7 +61,7 @@ export const EvaluationRow = ({ player, photoUrl, scout, entries, open, onToggle
       <div hidden={!open} className="border-t px-3 py-3">
         {/* eslint-disable-next-line @next/next/no-img-element -- as above */}
         {photoUrl && <img src={photoUrl} alt={`Foto von ${player.name}`} loading="lazy" className="mb-3 size-40 rounded-lg object-cover" />}
-        <EvaluationPanel playerId={player.id} shirt={player.jersey_number} scout={scout} entries={entries} onSave={onSave} onDirtyChange={setDirty} />
+        <EvaluationPanel shirt={player.jersey_number} scout={scout} entries={entries} onSave={(note, version, shirt) => onSave(player, note, version, shirt)} onDirtyChange={setDirty} />
       </div>
     </div>
   )

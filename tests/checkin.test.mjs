@@ -108,7 +108,7 @@ const world = ({ storageDown = false } = {}) => {
         if (storageDown) return { list: down, upload: down, download: down, remove: down }
         return {
           // As Supabase answers: names that begin with the search, a new id per stored file, a taken name is refused
-          list: async (folder, { search = '' } = {}) => ({ data: [...files].filter(([p]) => p.startsWith(`${folder}/${search}`)).map(([p, f]) => ({ name: p.split('/')[1], id: f.id, created_at: f.id })), error: null }),
+          list: async (folder, { search = '' } = {}) => (hooks.listFails?.() ? down() : { data: [...files].filter(([p]) => p.startsWith(`${folder}/${search}`)).map(([p, f]) => ({ name: p.split('/')[1], id: f.id, created_at: f.id })), error: null }),
           upload: async (path, bytes, options) => {
             await hooks.onUpload?.(path)
             storageCalls.push({ path, options })
@@ -117,7 +117,7 @@ const world = ({ storageDown = false } = {}) => {
             return { data: {}, error: null }
           },
           download: async (path) => (files.has(path) ? { data: new Blob([files.get(path).bytes]), error: null } : { data: null, error: { message: 'not found' } }),
-          remove: async (paths) => { if (hooks.removeFails?.()) return down(); paths.forEach((p) => files.delete(p)); return { data: [], error: null } },
+          remove: async (paths) => { await hooks.beforeRemove?.(); if (hooks.removeFails?.()) return down(); paths.forEach((p) => files.delete(p)); return { data: [], error: null } },
         }
       },
     },
@@ -140,7 +140,7 @@ const world = ({ storageDown = false } = {}) => {
       '@/lib/event-overrides': { getEventOverride: () => ({}) },
     }),
     adminPlayer: loadSource('../src/app/api/admin/players/[id]/route.ts', {
-      'next/server': nextServer, '@/lib/supabase-admin': admin, '@/lib/admin-auth': { adminAuthError: () => null }, '@/lib/checkin-photo': photo,
+      'next/server': nextServer, '@/lib/supabase-admin': admin, '@/lib/admin-auth': { adminAuthError: () => null }, '@/lib/checkin-photo': photo, '@/lib/checkin': checkin,
     }),
     staffPhoto: loadSource('../src/app/api/admin/invites/photo/route.ts', {
       'next/server': nextServer, '@/lib/supabase-admin': admin, '@/lib/event-roster': roster, '@/lib/checkin-photo': photo, '@/lib/checkin': checkin,
@@ -166,7 +166,7 @@ const remove = (w, playerId, seen = versionOf(w, playerId)) => call(w.photoRoute
 const list = async (w, slug = 'camp-boys') =>
   (await w.list.GET(new nextServer.NextRequest(`${ORIGIN}/api/organizer/${slug}?key=${w.link.organizerKey(slug)}`), { params: Promise.resolve({ slug }) })).json()
 const del = (w, playerId) =>
-  w.adminPlayer.DELETE(new nextServer.NextRequest(`${ORIGIN}/api/admin/players/${playerId}`, { method: 'DELETE' }), { params: Promise.resolve({ id: playerId }) })
+  w.adminPlayer.DELETE(new nextServer.NextRequest(`${ORIGIN}/api/admin/players/${playerId}?event_id=${BOYS}`, { method: 'DELETE' }), { params: Promise.resolve({ id: playerId }) })
 
 test('what the private link may change: paid, shirt number and a complete parent contact, nothing else', () => {
   const seen = { payment_status: 'pending', jersey_number: null, parent_name: null, parent_email: null, parent_phone: null }
@@ -300,13 +300,15 @@ test('two phones in the same moment: exactly one photo gets through, the other p
   }
 })
 
+// Lets one request wait at the upload until the others are through
+const slowUpload = (w, meanwhile) => { w.onUpload = async () => { w.onUpload = undefined; await meanwhile() } }
+
 test('a slow phone does not replace a photo taken and retaken meanwhile, and a leftover file does not come back', async () => {
   const w = world()
-  w.onUpload = async () => {
-    w.onUpload = undefined
+  slowUpload(w, async () => {
     await post(w, id(1), JPEG, w.key, '')
     await post(w, id(1), JPEG, w.key, versionOf(w, id(1)))
-  }
+  })
   const res = await post(w, id(1), JPEG, w.key, '')
   assert.equal(res.status, 409)
   assert.deepEqual([w.files.size, versionOf(w, id(1))], [1, (await res.json()).current.photo])
@@ -319,6 +321,37 @@ test('a slow phone does not replace a photo taken and retaken meanwhile, and a l
   failing = false
   assert.equal((await remove(w, id(1), photo)).status, 200)
   assert.equal(w.files.size, 0)
+})
+
+test('a photo removed on one phone while the other retakes it: never both successful with a photo left', async () => {
+  // removed while the retake is on its way: the retake is withdrawn
+  const first = world()
+  const { photo } = await (await post(first, id(1), JPEG)).json()
+  let removed
+  slowUpload(first, async () => { removed = await remove(first, id(1), photo) })
+  let res = await post(first, id(1), JPEG, first.key, photo)
+  assert.deepEqual([removed.status, res.status, (await res.json()).current.photo, first.files.size], [200, 409, null, 0])
+  // retaken while the removal is on its way: the photo stays, and the removing phone is shown it
+  const second = world()
+  const old = (await (await post(second, id(1), JPEG)).json()).photo
+  let retaken
+  second.beforeRemove = async () => { second.beforeRemove = undefined; retaken = await post(second, id(1), JPEG, second.key, old) }
+  res = await remove(second, id(1), old)
+  const now = (await retaken.json()).photo
+  assert.deepEqual([retaken.status, res.status, (await res.json()).current.photo, versionOf(second, id(1))], [200, 409, now, now])
+})
+
+test('when the folder goes silent right after an upload, nothing is lost and the organizer is not told it worked', async () => {
+  const w = world()
+  await post(w, id(1), JPEG)
+  let quiet = false
+  w.onUpload = () => { quiet = true }
+  w.listFails = () => quiet
+  const res = await post(w, id(1), JPEG, w.key, 'v1')
+  assert.deepEqual([res.status, (await res.json()).error], [500, 'That was not confirmed. Please try again.'])
+  quiet = false
+  assert.equal(w.files.size, 2, 'the photo before is still there too')
+  assert.equal((await post(w, id(1), JPEG, w.key, 'v1')).status, 409, 'the second try shows the photo that did arrive')
 })
 
 test('a photo keeps the picture and loses what the phone wrote into it', async () => {
@@ -434,7 +467,10 @@ test('a player deleted while a photo is on its way leaves no photo behind, which
   stuck.removeFails = () => gone
   const res = await del(stuck, id(1))
   assert.equal(res.status, 500)
-  assert.match((await res.json()).error, /The player is deleted, but the photo folder did not answer/)
+  assert.match((await res.json()).error, /The player is deleted, but a photo may still be there/)
+  gone = false
+  assert.equal((await del(stuck, id(1))).status, 200, 'deleting once more finishes it')
+  assert.equal(stuck.files.size, 0)
 })
 
 test('the photo folder is private, small photos only, and opens to nobody but the server', () => {

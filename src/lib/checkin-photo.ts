@@ -63,40 +63,44 @@ export type PhotoChange = { status: 'done' | 'changed'; photo: string | null } |
 
 // seen: the photo the phone showed when the organizer decided (null: none)
 export const savePhoto = async (db: Db, eventId: string, playerId: string, seen: string | null, bytes: Uint8Array): Promise<PhotoChange> => {
+  const idIn = (files: StoredPhoto[]) => currentOf(files)[playerId]?.id ?? null
   const before = await filesOf(db, eventId, playerId)
   if (!before) return { status: 'failed' }
-  const current = currentOf(before)[playerId]?.id ?? null
-  if (current !== seen) return { status: 'changed', photo: current }
+  if (idIn(before) !== seen) return { status: 'changed', photo: idIn(before) }
 
-  const path = `${eventId}/${playerId}.${seen ?? 'first'}.jpg`
-  const { error } = await db.storage.from(BUCKET).upload(path, bytes, { contentType: 'image/jpeg', upsert: false, cacheControl: '0' })
+  const name = `${playerId}.${seen ?? 'first'}.jpg`
+  const { error } = await db.storage.from(BUCKET).upload(`${eventId}/${name}`, bytes, { contentType: 'image/jpeg', upsert: false, cacheControl: '0' })
   const after = await filesOf(db, eventId, playerId)
-  const now = after && (currentOf(after)[playerId]?.id ?? null)
+  if (!after) return { status: 'failed' }
   if (error) {
     // The name was taken: another phone was faster by a moment
-    if (after && now !== current) return { status: 'changed', photo: now }
+    if (idIn(after) !== seen) return { status: 'changed', photo: idIn(after) }
     console.error('Check-in photo not saved:', error.message)
     return { status: 'failed' }
   }
-  // Taken and retaken elsewhere while this one was on its way, so its name was free again: the other one stays
+  // It counts only while the photo it replaces is still there and nothing new came in. Otherwise another phone removed
+  // or retook the photo while this one was on its way: that stays, this one goes again.
+  const mine = after.filter((f) => f.name === name)
+  const others = after.filter((f) => f.name !== name)
   const known = new Set(before.map((f) => f.id))
-  const mine = after?.filter((f) => `${eventId}/${f.name}` === path) ?? []
-  const other = after && currentOf(after.filter((f) => !known.has(f.id) && !mine.includes(f)))[playerId]
-  if (other) {
-    await drop(db, eventId, mine)
-    return { status: 'changed', photo: other.id }
-  }
-  await drop(db, eventId, before)
-  return now ? { status: 'done', photo: now } : { status: 'failed' }
+  const counts = mine.length > 0 && others.every((f) => known.has(f.id)) && (seen === null || others.some((f) => f.id === seen))
+  if (!counts) return (await drop(db, eventId, mine)) ? { status: 'changed', photo: idIn(others) } : { status: 'failed' }
+  await drop(db, eventId, others)
+  return { status: 'done', photo: mine[0].id }
 }
 
-// Without seen (a player is deleted): whatever is there
+// Without seen (a player is deleted): whatever is there. Looks again afterwards, so a photo taken in the same moment on
+// another phone is shown and not reported as removed.
 export const removePhotos = async (db: Db, eventId: string, playerId: string, seen?: string | null): Promise<PhotoChange> => {
   const files = await filesOf(db, eventId, playerId)
   if (!files) return { status: 'failed' }
   const current = currentOf(files)[playerId]?.id ?? null
   if (seen !== undefined && current && current !== seen) return { status: 'changed', photo: current }
-  return (await drop(db, eventId, files)) ? { status: 'done', photo: null } : { status: 'failed' }
+  if (!(await drop(db, eventId, files))) return { status: 'failed' }
+  const left = files.length ? await filesOf(db, eventId, playerId) : []
+  if (!left) return { status: 'failed' }
+  const photo = currentOf(left)[playerId]?.id ?? null
+  return { status: photo ? 'changed' : 'done', photo }
 }
 
 // What a phone writes into a JPEG besides the picture: Exif and XMP (place, device, time), IPTC, comments. The colour
