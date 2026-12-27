@@ -5,9 +5,8 @@ import type { Player, PlayerPosition } from '@/types'
 
 const adminFetch = async <T,>(url: string, init?: RequestInit): Promise<T> => {
   const res = await fetch(url, { ...init, headers: { 'Content-Type': 'application/json', ...init?.headers } })
-  // An answer that broke off on the way is not a success
-  const body = await res.json().catch(() => null)
-  if (!res.ok || !body) throw new Error(body?.error || `Request failed (${res.status})`)
+  const body = await res.json().catch(() => ({}))
+  if (!res.ok) throw new Error(body.error || `Request failed (${res.status})`)
   return body as T
 }
 
@@ -83,8 +82,22 @@ export function usePlayers(eventId: string | undefined, filters?: PlayerFilters)
     return data
   }
 
+  const updateTestScores = async (
+    id: string,
+    scores: {
+      broad_jump_1?: number | null
+      broad_jump_2?: number | null
+      sprint_1?: number | null
+      sprint_2?: number | null
+      high_jump_1?: number | null
+      high_jump_2?: number | null
+    }
+  ) => {
+    return updatePlayer(id, scores)
+  }
+
   const deletePlayer = async (id: string) => {
-    await adminFetch(`/api/admin/players/${id}?event_id=${eventId}`, { method: 'DELETE' })
+    await adminFetch(`/api/admin/players/${id}`, { method: 'DELETE' })
     setPlayers((prev) => prev.filter((p) => p.id !== id))
   }
 
@@ -95,6 +108,7 @@ export function usePlayers(eventId: string | undefined, filters?: PlayerFilters)
     refetch: fetchPlayers,
     createPlayer,
     updatePlayer,
+    updateTestScores,
     deletePlayer,
   }
 }

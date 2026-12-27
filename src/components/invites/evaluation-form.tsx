@@ -7,7 +7,6 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { ChoiceButtons } from '@/components/invites/choice-buttons'
-import { VersionConflictError } from '@/hooks/use-evaluations'
 import {
   COLLEGE_FIT, OUTCOMES, RATING_KEYS, RATING_LABELS, TEXT_LIMITS, formAfterServerChange, inputOf, savedAtLabel,
   type EvaluationEntry, type EvaluationInput, type RatingKey,
@@ -18,32 +17,22 @@ const SCORES = [1, 2, 3, 4, 5].map((n) => ({ value: n, label: String(n) }))
 interface EvaluationFormProps {
   scout: string
   own: EvaluationEntry | undefined
-  // The player's shirt number on the page
-  shirt: number | null
-  // Resolves to the version now stored
-  onSave: (note: EvaluationInput, expectedVersion: number, shirt: number | null) => Promise<number>
+  onSave: (note: EvaluationInput, expectedVersion: number) => Promise<void>
   // Told when the form gets or loses unsaved edits (the closed Bewertung line shows it)
   onDirtyChange?: (dirty: boolean) => void
 }
 
 // The signed-in staff member's own evaluation of one player, saved with "Speichern" against the version last seen.
 // When the stored note changes (save, reload, conflict) unsaved edits stay; an untouched form shows the new note.
-// Edits keep the version and the shirt number they began with, so a plain reload cannot hide that the note was saved
-// elsewhere (the first "Speichern" says so, only the next one replaces it) or that the number moved (it then asks).
-export const EvaluationForm = ({ scout, own, shirt, onSave, onDirtyChange }: EvaluationFormProps) => {
+export const EvaluationForm = ({ scout, own, onSave, onDirtyChange }: EvaluationFormProps) => {
   const [form, setForm] = useState<EvaluationInput>(() => inputOf(own?.note))
   const [seen, setSeen] = useState(own)
-  const [version, setVersion] = useState(own?.version ?? 0)
   if (seen !== own) {
-    const next = formAfterServerChange(form, seen?.note, own?.note)
     setSeen(own)
-    setForm(next)
-    if (JSON.stringify(next) === JSON.stringify(inputOf(own?.note))) setVersion(own?.version ?? 0)
+    setForm(formAfterServerChange(form, seen?.note, own?.note))
   }
   const [saving, setSaving] = useState(false)
   const dirty = JSON.stringify(form) !== JSON.stringify(inputOf(own?.note))
-  const [seenShirt, setSeenShirt] = useState(shirt)
-  if (!dirty && seenShirt !== shirt) setSeenShirt(shirt)
   useEffect(() => {
     onDirtyChange?.(dirty)
   }, [dirty, onDirtyChange])
@@ -53,10 +42,9 @@ export const EvaluationForm = ({ scout, own, shirt, onSave, onDirtyChange }: Eva
   const save = async () => {
     setSaving(true)
     try {
-      setVersion(await onSave(form, version, seenShirt))
+      await onSave(form, own?.version ?? 0)
       toast.success('Bewertung gespeichert')
     } catch (err) {
-      if (err instanceof VersionConflictError) setVersion(err.version)
       toast.error(err instanceof Error ? err.message : 'Speichern hat nicht geklappt')
     } finally {
       setSaving(false)

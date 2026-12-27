@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
 import { Loader2, RefreshCw } from 'lucide-react'
 import { AppShell } from '@/components/app-shell'
 import { Button } from '@/components/ui/button'
@@ -9,10 +9,8 @@ import { PairRow, SprintRow } from '@/components/invites/station-rows'
 import { EvaluationRow } from '@/components/invites/evaluation-row'
 import { useSelectionTests } from '@/hooks/use-selection-tests'
 import { useEvaluations } from '@/hooks/use-evaluations'
-import { useUnsavedGuard } from '@/hooks/use-unsaved-guard'
 import { useEvent } from '@/contexts/event-context'
 import { hasStationValue, isStation, matchesSearch, type Station } from '@/lib/test-stations'
-import type { ShowcaseEvent } from '@/types'
 
 const STATION_KEY = 'selection-tests-station'
 const subscribeNothing = () => () => {}
@@ -23,14 +21,8 @@ const subscribeNothing = () => () => {}
 // and is only hidden, so switching station or searching never loses what is typed but not yet saved.
 export default function SelectionTestsPage() {
   const { currentEvent } = useEvent()
-  // A new event starts from an empty page: the players of the day before never stand under the new day's name
-  return <EventTests key={currentEvent?.id ?? 'none'} currentEvent={currentEvent} />
-}
-
-const EventTests = ({ currentEvent }: { currentEvent: ShowcaseEvent | null }) => {
-  useUnsavedGuard()
-  const { players, photoUrl, photosFailed, isLoading, error, migrationPending, refetch, saveScore } = useSelectionTests(currentEvent?.id)
-  const evaluations = useEvaluations(currentEvent?.id, refetch)
+  const { players, isLoading, error, migrationPending, refetch, saveScore } = useSelectionTests(currentEvent?.id)
+  const evaluations = useEvaluations(currentEvent?.id)
   const [picked, setPicked] = useState<Station | null>(null)
   const [query, setQuery] = useState('')
   const [openEvaluation, setOpenEvaluation] = useState<string | null>(null)
@@ -63,6 +55,14 @@ const EventTests = ({ currentEvent }: { currentEvent: ShowcaseEvent | null }) =>
   const visible = players.filter((p) => matchesSearch(p, query))
   const unsavedCount = players.filter((p) => unsaved[p.id]).length
 
+  // A reload or closing the tab with an unsaved evaluation asks first (where the browser supports it)
+  useEffect(() => {
+    if (unsavedCount === 0) return
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault()
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [unsavedCount])
+
   return (
     <AppShell>
       <div className="mx-auto max-w-xl space-y-3 pb-24">
@@ -84,14 +84,14 @@ const EventTests = ({ currentEvent }: { currentEvent: ShowcaseEvent | null }) =>
             <code>20261029000001_selection_tests.sql</code>. Bewertungen gehen schon.
           </div>
         )}
-        {[error, evaluations.error, photosFailed && 'Die Fotos konnten nicht geladen werden. Alles andere geht.'].filter((e): e is string => !!e).map((e) => (
+        {[error, evaluations.error].filter(Boolean).map((e) => (
           <div key={e} className="rounded-lg border border-destructive/40 bg-destructive/5 px-4 py-3 text-sm text-destructive">{e}</div>
         ))}
 
         {isLoading && players.length === 0 ? (
           <Loader2 className="mx-auto h-6 w-6 animate-spin text-muted-foreground" />
         ) : players.length === 0 ? (
-          !error && <div className="rounded-lg border border-dashed p-8 text-center text-muted-foreground">Noch keine Zusagen oder Anmeldungen für dieses Event.</div>
+          !error && <div className="rounded-lg border border-dashed p-8 text-center text-muted-foreground">Noch keine Zusagen für dieses Event.</div>
         ) : (
           <>
             <StationBar
@@ -121,7 +121,6 @@ const EventTests = ({ currentEvent }: { currentEvent: ShowcaseEvent | null }) =>
                   <div hidden={station !== 'evaluation'}>
                     <EvaluationRow
                       player={p}
-                      photoUrl={photoUrl(p.id)}
                       scout={scout}
                       entries={entriesOf(p.id)}
                       open={openEvaluation === p.id}

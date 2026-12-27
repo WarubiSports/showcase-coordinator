@@ -2,11 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase-admin'
 import { isValidOrganizerKey, organizerSlugs } from '@/lib/organizer-link'
 import { getEventOverride } from '@/lib/event-overrides'
-import { photoVersions } from '@/lib/checkin-photo'
-import { loadRoster } from '@/lib/event-roster'
-
-const COLUMNS =
-  'id, name, email, phone, birth_year, position, club, country, parent_name, parent_email, parent_phone, jersey_number, payment_status, registered_at, created_at'
+import { photoTimes } from '@/lib/checkin-photo'
 
 export const dynamic = 'force-dynamic'
 
@@ -25,19 +21,24 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ slug
     .order('start_date')
   if (eventsError) return NextResponse.json({ error: eventsError.message }, { status: 500 })
 
+  const { data: players, error: playersError } = await db
+    .from('showcase_players')
+    .select('id, event_id, name, email, phone, birth_year, position, club, country, parent_name, parent_email, parent_phone, jersey_number, payment_status, registered_at, created_at')
+    .in('event_id', (events ?? []).map((e) => e.id))
+    .order('name')
+  if (playersError) return NextResponse.json({ error: playersError.message }, { status: 500 })
+
   // photo: when the check-in photo was taken, null without one
-  const days = await Promise.all((events ?? []).map(async (event) => {
-    const [roster, photos] = await Promise.all([loadRoster(db, event.id, COLUMNS), photoVersions(db, event.id)])
-    return { event, roster, photos }
-  }))
-  const rosterError = days.find((d) => d.roster.error)?.roster.error
-  if (rosterError) return NextResponse.json({ error: rosterError.message }, { status: 500 })
+  const days = await Promise.all((events ?? []).map(async (event) => ({ event, photos: await photoTimes(db, event.id) })))
 
   return NextResponse.json(
     {
-      events: days.map(({ event, roster, photos }) => ({ ...event, players: roster.players.map((p) => ({ ...p, photo: photos?.[String(p.id)] ?? null })) })),
-      payment: getEventOverride(slug).payment ?? null,
+      events: days.map(({ event, photos }) => ({
+        ...event,
+        players: (players ?? []).filter((p) => p.event_id === event.id).map((p) => ({ ...p, photo: photos?.[p.id] ?? null })),
+      })),
       photosFailed: days.some((d) => d.photos === null),
+      payment: getEventOverride(slug).payment ?? null,
     },
     { headers: { 'Cache-Control': 'no-store' } },
   )

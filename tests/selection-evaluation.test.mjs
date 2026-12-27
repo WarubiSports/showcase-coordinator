@@ -36,8 +36,6 @@ const OUTSIDER = '44444444-4444-4444-8444-444444444444'
 const DIRECT = '55555555-5555-4555-8555-555555555555' // signed up on the public page, no invite
 const input = (patch = {}) => ({ ...shared.emptyEvaluation(), ...patch })
 const request = (patch = {}) => ({ eventId: EVENT, playerId: P1, expectedVersion: 0, note: input(), ...patch })
-// As the page sends it: with the login it was opened under
-const sent = (patch = {}) => ({ ...request(patch), writer: 's1' })
 
 // ITP-Staff-App src/lib/hamburg-showcase/server.ts (origin/main 8ed2e9b): the exact key set its parser accepts
 const HAMBURG_NOTE_KEYS = ['attendance', 'jersey', 'group', 'observedPosition', 'ratings', 'positive', 'developmentPoint', 'rawVoice',
@@ -106,7 +104,6 @@ const fakeDb = ({ invariant = null, rpcError = false, seed = [] } = {}) => {
     const eq = (col) => q.ops.find((o) => o[0] === 'eq' && o[1] === col)?.[2]
     const select = q.ops.find((o) => o[0] === 'select')?.[1]
     if (q.table === 'showcase_invites' && select.includes('player:showcase_players(')) return { data: [P1, P2].map((id) => ({ player_id: id, player: { id } })), error: null }
-    if (q.table === 'showcase_players' && select === 'jersey_number') return { data: { jersey_number: 7 }, error: null }
     // The sign-ups that did not come from an invite, all of them or one by id
     if (q.table === 'showcase_players') return { data: eq('event_id') === EVENT && [undefined, DIRECT].includes(eq('id')) ? [{ id: DIRECT }] : [], error: null }
     if (q.table === 'showcase_invites') return { data: [P1, P2].includes(eq('player_id')) && eq('event_id') === EVENT ? [{ id: 'i' }] : [], error: null }
@@ -178,7 +175,7 @@ test('GET: every note of the Kader with its writer, never one outside the Kader;
   const res = await get(route, asStaff())
   assert.equal(res.status, 200)
   const body = await res.json()
-  assert.deepEqual([body.scout, body.writer], ['Testtrainer Eins', 's1'])
+  assert.equal(body.scout, 'Testtrainer Eins')
   assert.deepEqual(body.entries.map((e) => [e.playerId, e.scout, e.version]), [[P2, 'Testtrainer Zwei', 3]])
   assert.equal(body.entries[0].note.positive, 'Schnell')
   assert.equal((await (await get(route, { authorization: BASIC })).json()).scout, null, 'basic auth reads without a name')
@@ -187,15 +184,15 @@ test('GET: every note of the Kader with its writer, never one outside the Kader;
 test('POST: refused before any write without a staff name, cross-site, with a name in the body, bad values or outside the Kader', async () => {
   const db = fakeDb()
   const route = routeWith(db)
-  let res = await post(route, sent(), { authorization: BASIC })
+  let res = await post(route, request(), { authorization: BASIC })
   assert.equal(res.status, 403)
   assert.match((await res.json()).error, /Staff-App-Login/)
-  assert.equal((await post(route, sent(), { ...asStaff(), origin: 'https://attacker.example' })).status, 403)
-  assert.equal((await post(route, sent(), asStaff({ ...STAFF, full_name: null, email: null }))).status, 403)
-  assert.equal((await post(route, { ...sent(), scoutName: 'Max' })).status, 400)
-  assert.equal((await post(route, sent({ note: input({ manualOutcome: 'signed' }) }))).status, 400)
+  assert.equal((await post(route, request(), { ...asStaff(), origin: 'https://attacker.example' })).status, 403)
+  assert.equal((await post(route, request(), asStaff({ ...STAFF, full_name: null, email: null }))).status, 403)
+  assert.equal((await post(route, { ...request(), scoutName: 'Max' })).status, 400)
+  assert.equal((await post(route, request({ note: input({ manualOutcome: 'signed' }) }))).status, 400)
   assert.equal(db.rpcs.length, 0)
-  res = await post(route, sent({ playerId: OUTSIDER }))
+  res = await post(route, request({ playerId: OUTSIDER }))
   assert.equal(res.status, 404)
   assert.equal(db.rpcs.length, 0, 'nothing saved for a player outside the Kader')
 })
@@ -203,7 +200,7 @@ test('POST: refused before any write without a staff name, cross-site, with a na
 test('POST: saves under the session name with versions; a stale version is a 409 with a German explanation', async () => {
   const db = fakeDb()
   const route = routeWith(db)
-  const first = await post(route, sent({ note: input({ positive: 'Kopfball', ratings: { ...input().ratings, overall: 4 } }) }))
+  const first = await post(route, request({ note: input({ positive: 'Kopfball', ratings: { ...input().ratings, overall: 4 } }) }))
   assert.equal(first.status, 200)
   const saved = await first.json()
   assert.deepEqual([saved.scout, saved.version, saved.note.positive, saved.note.ratings.overall], ['Testtrainer Eins', 1, 'Kopfball', 4])
@@ -212,12 +209,12 @@ test('POST: saves under the session name with versions; a stale version is a 409
   assert.deepEqual([call.args.p_event_id, call.args.p_player_id, call.args.p_scout_name, call.args.p_expected_version], [EVENT, P1, 'Testtrainer Eins', 0])
   assert.deepEqual(Object.keys(call.args.p_note).sort(), [...HAMBURG_NOTE_KEYS].sort())
 
-  const second = await post(route, sent({ expectedVersion: 1, note: input({ positive: 'Kopfball, Zweikampf' }) }))
+  const second = await post(route, request({ expectedVersion: 1, note: input({ positive: 'Kopfball, Zweikampf' }) }))
   assert.equal((await second.json()).version, 2)
   assert.equal(db.rpcs[1].args.p_note.observedAt, call.args.p_note.observedAt, 'first observation time kept')
 
   for (const expectedVersion of [1, 0]) {
-    const stale = await post(route, sent({ expectedVersion }))
+    const stale = await post(route, request({ expectedVersion }))
     assert.equal(stale.status, 409)
     const body = await stale.json()
     assert.equal(body.error, 'version_conflict')
@@ -227,37 +224,23 @@ test('POST: saves under the session name with versions; a stale version is a 409
   assert.equal(db.rows.find((r) => r.player_id === P1).note.positive, 'Kopfball, Zweikampf', 'the stale saves changed nothing')
 
   // A colleague's note on the same player is a separate row under the colleague's name
-  await post(route, { ...sent(), writer: 's2' }, asStaff({ ...STAFF, id: 's2', full_name: 'Testtrainer Drei' }))
+  await post(route, request(), asStaff({ ...STAFF, id: 's2', full_name: 'Testtrainer Drei' }))
   assert.deepEqual(db.rows.filter((r) => r.player_id === P1).map((r) => r.scout_name).sort(), ['Testtrainer Drei', 'Testtrainer Eins'])
-})
-
-test('POST: refused when the browser signed in as someone else, or the player wears another number by now', async () => {
-  const db = fakeDb()
-  const route = routeWith(db)
-  let res = await post(route, { ...sent(), writer: 's2' })
-  assert.equal(res.status, 403)
-  assert.match((await res.json()).error, /Angemeldet ist jetzt Testtrainer Eins/)
-  assert.equal((await post(route, request())).status, 403, 'without a writer nothing is saved')
-  res = await post(route, { ...sent(), shirt: 9 })
-  assert.deepEqual([res.status, (await res.json()).error], [409, 'shirt_changed'])
-  assert.equal((await post(route, sent(), asStaff({ ...STAFF, id: 's9' }))).status, 403, 'a second login with the same name is someone else')
-  assert.equal(db.rpcs.length, 0)
-  assert.equal((await post(route, { ...sent(), shirt: 7 })).status, 200)
 })
 
 test('a player who signed up without an invite can be evaluated, and the note comes back', async () => {
   const db = fakeDb()
   const route = routeWith(db)
-  assert.equal((await post(route, sent({ playerId: DIRECT, note: input({ positive: 'Good first touch' }) }))).status, 200)
+  assert.equal((await post(route, request({ playerId: DIRECT, note: input({ positive: 'Good first touch' }) }))).status, 200)
   const body = await (await get(route, asStaff())).json()
   assert.equal(body.entries.find((e) => e.playerId === DIRECT).note.positive, 'Good first touch')
 })
 
 test('POST: the function\'s refusals and failures come back as clear errors', async () => {
-  let res = await post(routeWith(fakeDb({ invariant: 'ready_outcome_would_be_unsupported' })), sent())
+  let res = await post(routeWith(fakeDb({ invariant: 'ready_outcome_would_be_unsupported' })), request())
   assert.equal(res.status, 422)
   assert.equal((await res.json()).error, 'ready_outcome_would_be_unsupported')
-  res = await post(routeWith(fakeDb({ rpcError: true })), sent())
+  res = await post(routeWith(fakeDb({ rpcError: true })), request())
   assert.equal(res.status, 500)
   assert.match((await res.json()).error, /Speichern hat nicht geklappt/)
 })
@@ -274,7 +257,7 @@ test('auth: a staff session is the writer even when Basic credentials come along
   assert.equal((await staffAuth.adminOrStaffAuth(req(both))).staff, null)
 
   const db = fakeDb()
-  const res = await post(routeWith(db), sent(), both)
+  const res = await post(routeWith(db), request(), both)
   assert.equal(res.status, 200)
   assert.equal(db.rpcs[0].args.p_scout_name, 'Testtrainer Eins')
 })
@@ -312,7 +295,7 @@ test('saving over an existing note replaces only this form\'s fields, everything
 
 test('POST over an existing Hamburg-filled note keeps its other fields in what is saved', async () => {
   const db = fakeDb({ seed: [{ event_id: EVENT, player_id: P1, scout_name: 'Testtrainer Eins', note: HAMBURG_FILLED, version: 2, updated_at: '2026-10-30T15:00:00.000Z' }] })
-  const res = await post(routeWith(db), sent({ expectedVersion: 2, note: input({ positive: 'Neu' }) }))
+  const res = await post(routeWith(db), request({ expectedVersion: 2, note: input({ positive: 'Neu' }) }))
   assert.equal(res.status, 200)
   const saved = db.rpcs[0].args.p_note
   assert.deepEqual([saved.attendance, saved.academicQualification, saved.footageReviewed, saved.extraFromElsewhere, saved.positive],

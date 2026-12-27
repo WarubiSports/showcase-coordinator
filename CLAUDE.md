@@ -47,7 +47,7 @@ This app now uses the shared Supabase project `umblyhwumtadlvgccdwg` (migrated f
 | `/tasks/[id]` | Task detail |
 | `/day-view` | Event day staff schedule + venue map |
 | `/attendees` | Staff, alumni, coaches, scouts |
-| `/players` | Player profiles; test results are shown only, they are entered on `/invites/tests` |
+| `/players` | Player profiles with test scores |
 | `/announcements` | Team communications |
 | `/feedback` | Bug/feature requests with screenshots |
 | `/settings` | User/app settings |
@@ -84,11 +84,8 @@ This app now uses the shared Supabase project `umblyhwumtadlvgccdwg` (migrated f
 - `showcase_venue_zones` - Venue zones (rotation is a column here, not a separate table)
 - `showcase_venue_settings` - Venue configuration
 
-## Unsaved input
-On the organizer list and `/invites/tests`, whatever holds something typed, on its way or not accepted carries `data-unsaved`; `src/hooks/use-unsaved-guard.ts` asks before it would be lost. When someone else changed a value or the shirt number, the tester answers one yes or no question; nothing is sent again without it.
-
 ## Check-in photos
-Private bucket `showcase-checkin` on Warubi Core, path `<event_id>/<player_id>.<id of the photo it replaces, or first>.jpg` (never overwritten, so of two phones retaking one photo only one gets through; the current photo is the one no other file replaces), no storage policy: only the server (service role) reads or writes it. Photos are served through `/api/organizer/[slug]/players/[id]/photo` (organizer key) and `/api/admin/invites/photo` (staff or admin login). The players are minors: never make the bucket public and never hand out storage links.
+Private bucket `showcase-checkin` on Warubi Core, one file per player (`<event_id>/<player_id>.jpg`, a retake replaces it), no storage policy: only the server (service role) reads or writes it, through `/api/organizer/[slug]/players/[id]/photo` (organizer key). The players are minors: never make the bucket public and never hand out storage links. Deleting a player removes the photo first.
 The organizer link's key opens these photos: the organizer page loads no Sentry or PostHog, and the server's Sentry events have the key blanked (`src/lib/private-link.ts`).
 
 ## Hook Pattern

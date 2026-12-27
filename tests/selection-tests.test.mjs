@@ -235,7 +235,6 @@ const fakeDb = ({ pending = false } = {}) => {
     // The sign-ups that did not come from an invite, all of them or one by id
     if (q.table === 'showcase_players' && op('or')) {
       assert.equal(op('or')[1], 'created_by.is.null,created_by.neq.invite')
-      assert.ok(eq('event_id'), 'always within one event')
       if (pending && select.includes('sprint_5m_1')) return { data: null, error: { message: 'column showcase_players.sprint_5m_1 does not exist' } }
       return { data: eq('event_id') === EVENT && [undefined, DIRECT].includes(eq('id')) ? [pick(players[DIRECT], select)] : [], error: null }
     }
@@ -284,7 +283,6 @@ const routeWith = (db) => {
     '@/lib/invite-db': inviteDb,
     '@/lib/admin-db-core': dbCore,
     '@/lib/event-roster': loadSource('../src/lib/event-roster.ts', {}),
-    '@/lib/checkin-photo': { photoVersions: async () => ({ [DIRECT]: '2026-12-29T19:05:00.000Z' }) },
     '@/lib/selection-tests': tests,
   })
 }
@@ -307,7 +305,6 @@ test('GET: accepted invites and direct sign-ups with every test field, sorted, o
   const body = await res.json()
   assert.equal(body.migrationPending, false)
   assert.deepEqual(body.players.map((p) => p.name), ['Testspieler Drei', 'Testspieler Eins', 'Testspieler Vier', 'Testspieler Zwei'])
-  assert.deepEqual(body.photos, { [DIRECT]: '2026-12-29T19:05:00.000Z' })
   const one = body.players[1]
   assert.equal(one.sprint_20m_1, 1.82)
   assert.equal(one.broad_jump_1, 230)
@@ -373,20 +370,6 @@ test('PATCH: a player who signed up without an invite is saved like the others',
   assert.equal(db.players[DIRECT].agility_2, 2.4)
   const elsewhere = await patch(routeWith(db), { eventId: P1, playerId: DIRECT, values: { agility_2: 2.3 }, expected: { agility_2: 2.4 } })
   assert.equal(elsewhere.status, 404, 'only under the event they signed up for')
-})
-
-test('PATCH: a player who wears another number by now is a 409 before anything is written', async () => {
-  const db = fakeDb()
-  const save = (playerId, shirt) => patch(routeWith(db), { eventId: EVENT, playerId, shirt, values: { agility_2: 2.4 }, expected: { agility_2: null } })
-  const res = await save(P1, 7)
-  assert.equal(res.status, 409)
-  const body = await res.json()
-  assert.equal(body.error, 'shirt_changed')
-  assert.match(body.message, /Trikotnummer/)
-  assert.equal(body.shirt, 10, 'the number now, for the question to the tester')
-  assert.equal(db.players[P1].agility_2, undefined)
-  assert.equal((await save(P1, 10)).status, 200)
-  assert.equal((await save(DIRECT, null)).status, 200, 'no number on the page yet: nothing to mix up')
 })
 
 test('PATCH: a value changed by someone else in between is a 409 with the stored values, and nothing is written', async () => {

@@ -1,16 +1,29 @@
 'use client'
 
 import { useState, useEffect, useCallback, useRef } from 'react'
-import { TEST_FIELDS, fieldLabel, formatScore, type SelectionTestPlayer, type TestField } from '@/lib/selection-tests'
+import { TEST_FIELDS, type SelectionTestPlayer, type TestField } from '@/lib/selection-tests'
 import { createScoreQueue, mergeFetched, type SaveOutcome } from '@/lib/score-sync'
-import { Declined, call, failure, sendForShirt } from '@/lib/staff-api'
-import type { SeenScore } from '@/components/invites/score-input'
+
+// Someone else saved this field in between; carries the value stored now
+export class ScoreConflictError extends Error {
+  current: number | null
+  constructor(current: number | null) {
+    super('value_conflict')
+    this.name = 'ScoreConflictError'
+    this.current = current
+  }
+}
+
+const call = async <T,>(url: string, init?: RequestInit): Promise<T> => {
+  const res = await fetch(url, { ...init, cache: 'no-store', headers: { 'Content-Type': 'application/json', ...init?.headers } })
+  const body = await res.json().catch(() => ({}))
+  if (!res.ok) throw new Error(body.message || body.error || `Anfrage fehlgeschlagen (${res.status})`)
+  return body as T
+}
 
 // The Kader of one event with its test values; each save writes one field of one player
 export const useSelectionTests = (eventId: string | undefined) => {
   const [players, setPlayers] = useState<SelectionTestPlayer[]>([])
-  // Which check-in photo each player has, by player id; no entry: no photo; null: could not be loaded
-  const [photos, setPhotos] = useState<Record<string, string> | null>({})
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [migrationPending, setMigrationPending] = useState(false)
@@ -25,12 +38,11 @@ export const useSelectionTests = (eventId: string | undefined) => {
     setError(null)
     try {
       if (!eventId) { setPlayers([]); return }
-      const answer = await call(`/api/admin/invites/tests?event_id=${encodeURIComponent(eventId)}`)
-      if (answer.status !== 200 || !Array.isArray(answer.body.players)) throw failure(answer)
-      const body = answer.body as unknown as { players: SelectionTestPlayer[]; photos: Record<string, string> | null; migrationPending: boolean }
+      const body = await call<{ players: SelectionTestPlayer[]; migrationPending: boolean }>(
+        `/api/admin/invites/tests?event_id=${encodeURIComponent(eventId)}`,
+      )
       if (load !== lastLoad.current) return
       setPlayers((prev) => mergeFetched(body.players, prev, TEST_FIELDS, (id, f) => queue.touchedSince(`${id}:${f}`, since)))
-      setPhotos(body.photos)
       setMigrationPending(body.migrationPending)
     } catch (err) {
       if (load === lastLoad.current) setError(err instanceof Error ? err.message : 'Kader konnte nicht geladen werden')
@@ -43,36 +55,33 @@ export const useSelectionTests = (eventId: string | undefined) => {
     fetchRoster()
   }, [fetchRoster])
 
-  // Saves one field, queued behind earlier saves of the same field. What the server stored goes on the page, in order;
-  // only the latest save's answer reports back to the input ('stale' for the others). When someone else stored another
-  // value or the player's number moved, the tester is asked; no: 'declined', nothing is saved.
-  const saveScore = async (player: SelectionTestPlayer, field: TestField, value: number | null, seen: SeenScore): Promise<SaveOutcome> => {
+  // Saves one field, queued behind earlier saves of the same field. Every answer puts what the server stored on the
+  // page, in order; only the latest save's answer reports back to the input ('stale' for the others). A conflict
+  // (someone else changed it) throws the stored value.
+  const saveScore = async (playerId: string, field: TestField, value: number | null, onScreen: number | null): Promise<SaveOutcome> => {
     if (!eventId) throw new Error('Kein Event ausgewählt')
-    const settled = await queue.run(`${player.id}:${field}`, seen.value, async (onServer) => {
-      let expected = onServer
-      let shirt = seen.shirt
-      for (;;) {
-        const answer = await sendForShirt('/api/admin/invites/tests', 'PATCH',
-          { eventId, playerId: player.id, values: { [field]: value }, expected: { [field]: expected } }, player.name, shirt, fetchRoster)
-        // Saved (200), or someone else's value is stored (409): either way the answer names the value stored now
-        const row = (answer.status === 200 ? answer.body : answer.status === 409 ? answer.body.current : null) as SelectionTestPlayer | null | undefined
-        if (row?.id !== player.id || row[field] === undefined) throw failure(answer)
-        const stored = row[field]
-        setPlayers((prev) => prev.map((p) => (p.id === player.id ? { ...p, [field]: stored } : p)))
-        if (answer.status === 200 || stored === value) return { stored, conflict: false }
-        if (!window.confirm(`${player.name}, ${fieldLabel(field)}: Inzwischen steht hier ${formatScore(stored) || 'nichts'}. Durch ${formatScore(value) || 'nichts'} ersetzen?`)) throw new Declined()
-        expected = stored
-        shirt = answer.shirt
+    const setField = (v: number | null) => setPlayers((prev) => prev.map((p) => (p.id === playerId ? { ...p, [field]: v } : p)))
+    const settled = await queue.run(`${playerId}:${field}`, onScreen, async (expected) => {
+      const res = await fetch('/api/admin/invites/tests', {
+        method: 'PATCH',
+        cache: 'no-store',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ eventId, playerId, values: { [field]: value }, expected: { [field]: expected } }),
+      })
+      const body = await res.json().catch(() => ({}))
+      if (res.status === 409 && body.current) {
+        const current = (body.current as SelectionTestPlayer)[field]
+        return { stored: current, conflict: current !== value }
       }
+      if (!res.ok) throw new Error(String(body.message || body.error || `Anfrage fehlgeschlagen (${res.status})`))
+      return { stored: (body as SelectionTestPlayer)[field], conflict: false }
     })
+    if (settled.ok) setField(settled.result.stored)
     if (!settled.latest) return 'stale'
-    if (settled.ok) return 'applied'
-    if (settled.error instanceof Declined) return 'declined'
-    throw settled.error
+    if (!settled.ok) throw settled.error
+    if (settled.result.conflict) throw new ScoreConflictError(settled.result.stored)
+    return 'applied'
   }
 
-  const photoUrl = (playerId: string): string | null =>
-    photos?.[playerId] ? `/api/admin/invites/photo?${new URLSearchParams({ event_id: eventId ?? '', player_id: playerId, v: photos[playerId] })}` : null
-
-  return { players, photoUrl, photosFailed: photos === null, isLoading, error, migrationPending, refetch: fetchRoster, saveScore }
+  return { players, isLoading, error, migrationPending, refetch: fetchRoster, saveScore }
 }

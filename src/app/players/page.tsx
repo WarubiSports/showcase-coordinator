@@ -88,6 +88,15 @@ export default function PlayersPage() {
     }
   }
 
+  const handleUpdateScores = async (id: string, scores: Partial<Player>) => {
+    try {
+      await updatePlayer(id, scores)
+      toast.success('Scores updated')
+    } catch {
+      toast.error('Failed to update scores')
+    }
+  }
+
   const handleTogglePayment = async (id: string, currentStatus: PaymentStatus) => {
     const nextStatus: PaymentStatus = currentStatus === 'pending' ? 'paid' : 'pending'
     try {
@@ -103,8 +112,8 @@ export default function PlayersPage() {
     try {
       await deletePlayer(id)
       toast.success('Player removed')
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to remove player')
+    } catch {
+      toast.error('Failed to remove player')
     }
   }
 
@@ -216,6 +225,7 @@ export default function PlayersPage() {
           isLoading={isLoading}
           onEdit={handleEdit}
           onDelete={handleDelete}
+          onUpdateScores={handleUpdateScores}
           onTogglePayment={handleTogglePayment}
         />
 

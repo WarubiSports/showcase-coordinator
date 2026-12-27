@@ -3,14 +3,10 @@
 import { createContext, useContext, useState, useEffect, useCallback } from 'react'
 import { supabase } from '@/lib/supabase'
 import { defaultEvent } from '@/lib/default-event'
-import { mayLeave } from '@/hooks/use-unsaved-guard'
 import type { ShowcaseEvent } from '@/types'
 
 const STORAGE_KEY = 'showcase_selected_event'
 const SLUG_KEY = 'showcase_event_slug'
-
-// The date where the phone is: in Hawaii the UTC date is already tomorrow from 14:00, and the day's notes are written later
-const localToday = () => new Date().toLocaleDateString('en-CA')
 
 interface EventContextValue {
   events: ShowcaseEvent[]
@@ -62,7 +58,7 @@ export function EventProvider({ children }: { children: React.ReactNode }) {
     // Normal mode: restore from localStorage, else the nearest upcoming real event (never a template)
     const savedId = localStorage.getItem(STORAGE_KEY)
     const saved = savedId ? fetched.find(e => e.id === savedId) : null
-    setCurrentEventState(saved || defaultEvent(fetched, localToday()))
+    setCurrentEventState(saved || defaultEvent(fetched, new Date().toISOString().split('T')[0]))
     setIsLoading(false)
   }, [])
 
@@ -71,8 +67,6 @@ export function EventProvider({ children }: { children: React.ReactNode }) {
   }, [fetchEvents])
 
   const setCurrentEvent = useCallback((event: ShowcaseEvent, slug?: string) => {
-    // Another event empties the page
-    if (!mayLeave()) return
     setCurrentEventState(event)
     localStorage.setItem(STORAGE_KEY, event.id)
     if (slug) {
@@ -87,7 +81,7 @@ export function EventProvider({ children }: { children: React.ReactNode }) {
   }, [])
 
   // Past events: events that ended before today, excluding current and templates
-  const now = localToday()
+  const now = new Date().toISOString().split('T')[0]
   const pastEvents = events.filter(e =>
     e.id !== currentEvent?.id && e.end_date < now && !e.slug.startsWith('template-')
   )

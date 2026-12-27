@@ -1,11 +1,11 @@
 'use client'
 
-import { ScoreInput, type SeenScore } from '@/components/invites/score-input'
+import { ScoreInput } from '@/components/invites/score-input'
 import type { SaveOutcome } from '@/lib/score-sync'
 import { SPRINT_SPLITS, TESTS, bestOf, bestTopSpeed, formatScore, type SelectionTestPlayer, type TestField } from '@/lib/selection-tests'
 import { hasStationValue } from '@/lib/test-stations'
 
-type OnSave = (player: SelectionTestPlayer, field: TestField, value: number | null, seen: SeenScore) => Promise<SaveOutcome>
+type OnSave = (playerId: string, field: TestField, value: number | null, onScreen: number | null) => Promise<SaveOutcome>
 
 interface RowProps {
   player: SelectionTestPlayer
@@ -24,10 +24,9 @@ const field = ({ player, disabled, onSave }: RowProps, name: TestField, placehol
   <ScoreInput
     field={name}
     value={player[name]}
-    shirt={player.jersey_number}
     placeholder={placeholder}
     disabled={disabled}
-    onSave={(value, seen) => onSave(player, name, value, seen)}
+    onSave={(value) => onSave(player.id, name, value, player[name])}
   />
 )
 

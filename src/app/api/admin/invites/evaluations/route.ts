@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase-admin'
 import { staffFirstAuth } from '@/lib/staff-auth'
 import { isSameOriginJsonRequest } from '@/lib/admin-db-core'
-import { isOnRoster, loadRoster, shirtChanged, shirtChangedAnswer } from '@/lib/event-roster'
+import { isOnRoster, loadRoster } from '@/lib/event-roster'
 import { parseEvaluationRequest, readStoredNote, scoutNameOf, toStoredNote } from '@/lib/selection-evaluation-note'
 import type { EvaluationEntry } from '@/lib/selection-evaluation'
 
@@ -48,7 +48,7 @@ export async function GET(req: NextRequest) {
       version: Number(r.version),
       updatedAt: String(r.updated_at),
     }))
-  return NextResponse.json({ scout: scoutNameOf(staff), writer: staff?.id ?? null, entries }, { headers: NO_STORE })
+  return NextResponse.json({ scout: scoutNameOf(staff), entries }, { headers: NO_STORE })
 }
 
 export async function POST(req: NextRequest) {
@@ -59,26 +59,18 @@ export async function POST(req: NextRequest) {
   if (!scout) {
     return NextResponse.json({ error: 'Eigene Bewertungen gehen nur mit dem Staff-App-Login (der Name kommt aus dem Profil).' }, { status: 403 })
   }
-  // shirt and writer: the number and the login the form was opened with
-  const { shirt, writer, ...body } = (await req.json().catch(() => null)) ?? {}
-  if (writer !== staff?.id) {
-    return NextResponse.json({ error: `Nicht gespeichert: Angemeldet ist jetzt ${scout}. Bitte die Seite neu laden.` }, { status: 403 })
-  }
-  const parsed = parseEvaluationRequest(body)
+  const parsed = parseEvaluationRequest(await req.json().catch(() => null))
   if ('error' in parsed) return NextResponse.json({ error: parsed.error }, { status: 400 })
   const { eventId, playerId, expectedVersion, note } = parsed
 
   const db = createAdminClient()
   // Only a player of this event's Kader
-  const [member, number, own] = await Promise.all([
+  const [member, own] = await Promise.all([
     isOnRoster(db, eventId, playerId),
-    shirtChanged(db, playerId, shirt),
     db.from('scouting_event_notes').select('note').eq('event_id', eventId).eq('player_id', playerId).eq('scout_name', scout).maybeSingle(),
   ])
-  if (member.error || number.error || own.error) return unavailable()
+  if (member.error || own.error) return unavailable()
   if (!member.onRoster) return NextResponse.json({ error: 'Spieler ist nicht im Kader dieses Events' }, { status: 404 })
-
-  if (number.changed) return NextResponse.json(shirtChangedAnswer(number.now), { status: 409 })
 
   const stored = toStoredNote(note, own.data?.note, new Date().toISOString())
   const { data, error } = await db.rpc('save_scouting_event_note', {

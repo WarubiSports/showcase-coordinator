@@ -6,35 +6,29 @@ import { AlertCircle, Check, Loader2 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { fieldLabel, formatScore, parseScoreText, validateScore, type TestField } from '@/lib/selection-tests'
 import { adoptServerValue, type SaveOutcome } from '@/lib/score-sync'
+import { ScoreConflictError } from '@/hooks/use-selection-tests'
 
 type SaveState = 'idle' | 'saving' | 'saved' | 'error'
-
-// What the row showed when the typing began: a value or a shirt number that a refresh brings in later is not what the
-// tester was looking at
-export interface SeenScore { value: number | null; shirt: number | null }
 
 interface ScoreInputProps {
   field: TestField
   value: number | null
-  shirt: number | null
   placeholder: string
   disabled: boolean
-  onSave: (value: number | null, seen: SeenScore) => Promise<SaveOutcome>
+  onSave: (value: number | null) => Promise<SaveOutcome>
 }
 
 // One attempt's value. Saves when the field is left; a small mark in the corner says saved, saving or error.
 // The typed text stays authoritative while the tester is in the field, has typed something newer than what is being
 // saved, or a save failed; only then does it give way to what the server holds.
-export const ScoreInput = ({ field, value, shirt, placeholder, disabled, onSave }: ScoreInputProps) => {
+export const ScoreInput = ({ field, value, placeholder, disabled, onSave }: ScoreInputProps) => {
   const [draft, setDraftState] = useState<string | null>(null)
   const [state, setState] = useState<SaveState>('idle')
   // Read inside the async save, where the render's values are already old
   const draftRef = useRef<string | null>(null)
-  const seenRef = useRef<SeenScore>({ value, shirt })
   const focusedRef = useRef(false)
   const inFlight = useRef(0)
   const setDraft = (v: string | null) => {
-    if (draftRef.current === null) seenRef.current = { value, shirt }
     draftRef.current = v
     setDraftState(v)
   }
@@ -52,7 +46,7 @@ export const ScoreInput = ({ field, value, shirt, placeholder, disabled, onSave 
     if ('error' in parsed) return fail(`${fieldLabel(field)}: ${parsed.error}`)
     const problem = validateScore(field, parsed.value)
     if (problem) return fail(problem)
-    if (parsed.value === value && value === seenRef.current.value && inFlight.current === 0) {
+    if (parsed.value === value && inFlight.current === 0) {
       setDraft(null)
       setState((s) => (s === 'error' ? 'idle' : s))
       return
@@ -60,24 +54,20 @@ export const ScoreInput = ({ field, value, shirt, placeholder, disabled, onSave 
     inFlight.current++
     setState('saving')
     try {
-      const outcome = await onSave(parsed.value, seenRef.current)
       // 'stale': a newer save of this field is on its way and decides what shows
-      if (outcome === 'stale') return
-      if (outcome === 'declined') {
-        // Not wanted anymore: the field shows what is stored, and nothing is left that could be sent again
-        toast.error(`${fieldLabel(field)}: ${sent.trim() || 'leer'} wurde nicht gespeichert`)
-        if (draftRef.current === sent) setDraft(null)
-        return setState('idle')
-      }
+      if ((await onSave(parsed.value)) === 'stale') return
       if (adoptServerValue(sent, draftRef.current, focusedRef.current)) {
         setDraft(null)
         setState('saved')
       } else {
-        seenRef.current = { ...seenRef.current, value: parsed.value }
         setState('idle')
       }
     } catch (err) {
-      fail(err instanceof Error ? err.message : 'Speichern hat nicht geklappt')
+      if (err instanceof ScoreConflictError) {
+        fail(`${fieldLabel(field)}: Wert wurde inzwischen von jemand anderem geändert: ${formatScore(err.current) || 'leer'}. Bitte prüfen.`)
+      } else {
+        fail(err instanceof Error ? err.message : 'Speichern hat nicht geklappt')
+      }
     } finally {
       inFlight.current--
     }
@@ -92,7 +82,6 @@ export const ScoreInput = ({ field, value, shirt, placeholder, disabled, onSave 
         enterKeyHint="done"
         aria-label={fieldLabel(field)}
         aria-invalid={state === 'error' || undefined}
-        data-unsaved={draft !== null || undefined}
         placeholder={placeholder}
         disabled={disabled}
         value={draft ?? formatScore(value)}

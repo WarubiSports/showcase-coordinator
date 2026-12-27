@@ -1,8 +1,9 @@
 'use client'
 
-import Link from 'next/link'
-import { Pencil, Trash2 } from 'lucide-react'
+import { useState } from 'react'
+import { Pencil, Trash2, ChevronDown, ChevronUp } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import { Card, CardContent } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -14,6 +15,7 @@ interface PlayerListProps {
   isLoading: boolean
   onEdit: (player: Player) => void
   onDelete: (id: string) => void
+  onUpdateScores: (id: string, scores: Partial<Player>) => void
   onTogglePayment: (id: string, currentStatus: PaymentStatus) => void
 }
 
@@ -36,16 +38,42 @@ function PlayerCard({
   player,
   onEdit,
   onDelete,
+  onUpdateScores,
   onTogglePayment,
 }: {
   player: Player
   onEdit: () => void
   onDelete: () => void
+  onUpdateScores: (scores: Partial<Player>) => void
   onTogglePayment: () => void
 }) {
+  const [expanded, setExpanded] = useState(false)
+  const [scores, setScores] = useState({
+    broad_jump_1: player.broad_jump_1?.toString() || '',
+    broad_jump_2: player.broad_jump_2?.toString() || '',
+    sprint_1: player.sprint_1?.toString() || '',
+    sprint_2: player.sprint_2?.toString() || '',
+    high_jump_1: player.high_jump_1?.toString() || '',
+    high_jump_2: player.high_jump_2?.toString() || '',
+  })
+
   const bestBroadJump = getBest(player.broad_jump_1, player.broad_jump_2)
   const bestSprint = getBest(player.sprint_1, player.sprint_2, true)
   const bestHighJump = getBest(player.high_jump_1, player.high_jump_2)
+
+  const handleScoreChange = (field: string, value: string) => {
+    setScores((prev) => ({ ...prev, [field]: value }))
+  }
+
+  const handleScoreBlur = (field: string) => {
+    const value = scores[field as keyof typeof scores]
+    const numValue = value ? parseFloat(value) : null
+    const currentValue = player[field as keyof Player]
+
+    if (numValue !== currentValue) {
+      onUpdateScores({ [field]: numValue })
+    }
+  }
 
   return (
     <Card>
@@ -112,15 +140,120 @@ function PlayerCard({
           </div>
         </div>
 
-        <Link href="/invites/tests" className="mt-2 block text-center text-xs text-muted-foreground underline">
-          Enter results under Tests
-        </Link>
+        {/* Expand/collapse for score entry */}
+        <Button
+          variant="ghost"
+          size="sm"
+          className="mt-2 w-full"
+          onClick={() => setExpanded(!expanded)}
+        >
+          {expanded ? (
+            <>
+              <ChevronUp className="mr-2 h-4 w-4" /> Hide Scores
+            </>
+          ) : (
+            <>
+              <ChevronDown className="mr-2 h-4 w-4" /> Enter Scores
+            </>
+          )}
+        </Button>
+
+        {expanded && (
+          <div className="mt-3 space-y-3 border-t pt-3">
+            {/* Broad Jump */}
+            <div>
+              <div className="mb-1 text-xs font-medium text-muted-foreground">Broad Jump (cm)</div>
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <Input
+                    type="number"
+                    step="0.1"
+                    placeholder="Try 1"
+                    value={scores.broad_jump_1}
+                    onChange={(e) => handleScoreChange('broad_jump_1', e.target.value)}
+                    onBlur={() => handleScoreBlur('broad_jump_1')}
+                    className="h-8 text-sm"
+                  />
+                </div>
+                <div>
+                  <Input
+                    type="number"
+                    step="0.1"
+                    placeholder="Try 2"
+                    value={scores.broad_jump_2}
+                    onChange={(e) => handleScoreChange('broad_jump_2', e.target.value)}
+                    onBlur={() => handleScoreBlur('broad_jump_2')}
+                    className="h-8 text-sm"
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* Sprint */}
+            <div>
+              <div className="mb-1 text-xs font-medium text-muted-foreground">Sprint (seconds)</div>
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <Input
+                    type="number"
+                    step="0.01"
+                    placeholder="Try 1"
+                    value={scores.sprint_1}
+                    onChange={(e) => handleScoreChange('sprint_1', e.target.value)}
+                    onBlur={() => handleScoreBlur('sprint_1')}
+                    className="h-8 text-sm"
+                  />
+                </div>
+                <div>
+                  <Input
+                    type="number"
+                    step="0.01"
+                    placeholder="Try 2"
+                    value={scores.sprint_2}
+                    onChange={(e) => handleScoreChange('sprint_2', e.target.value)}
+                    onBlur={() => handleScoreBlur('sprint_2')}
+                    className="h-8 text-sm"
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* High Jump */}
+            <div>
+              <div className="mb-1 text-xs font-medium text-muted-foreground">High Jump (cm)</div>
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <Input
+                    type="number"
+                    step="0.1"
+                    placeholder="Try 1"
+                    value={scores.high_jump_1}
+                    onChange={(e) => handleScoreChange('high_jump_1', e.target.value)}
+                    onBlur={() => handleScoreBlur('high_jump_1')}
+                    className="h-8 text-sm"
+                  />
+                </div>
+                <div>
+                  <Input
+                    type="number"
+                    step="0.1"
+                    placeholder="Try 2"
+                    value={scores.high_jump_2}
+                    onChange={(e) => handleScoreChange('high_jump_2', e.target.value)}
+                    onBlur={() => handleScoreBlur('high_jump_2')}
+                    className="h-8 text-sm"
+                  />
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
       </CardContent>
     </Card>
   )
 }
 
-export function PlayerList({ players, isLoading, onEdit, onDelete, onTogglePayment }: PlayerListProps) {
+export function PlayerList({ players, isLoading, onEdit, onDelete, onUpdateScores, onTogglePayment }: PlayerListProps) {
   if (isLoading) {
     return (
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -147,6 +280,7 @@ export function PlayerList({ players, isLoading, onEdit, onDelete, onTogglePayme
           player={player}
           onEdit={() => onEdit(player)}
           onDelete={() => onDelete(player.id)}
+          onUpdateScores={(scores) => onUpdateScores(player.id, scores)}
           onTogglePayment={() => onTogglePayment(player.id, player.payment_status)}
         />
       ))}
