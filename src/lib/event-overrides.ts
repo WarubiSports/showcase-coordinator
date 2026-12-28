@@ -69,7 +69,7 @@ const HAWAII_808_2026: EventOverride = {
   hero: {
     kicker: '808 Futbol Club · Waipahu, Hawaii',
     title: 'Showcase & College ID Camp',
-    intro: 'Find your own path. One morning in front of college coaches and 1.FC Köln ITP scouts, with small-sided games and performance testing.',
+    intro: 'Find your own path. One morning in front of college coaches and 1.FC Köln ITP scouts, with a full training session and small-sided games.',
     partnerLogos: [
       { src: '/events/808/808-crest.png', alt: '808 Futbol Club' },
       { src: '/events/808/fc-koeln-football-school.png', alt: '1.FC Köln Football School' },
@@ -81,7 +81,7 @@ const HAWAII_808_2026: EventOverride = {
     { title: 'College Coaches', desc: 'Play in front of college coaches from Hawaii Pacific, Chaminade and Hawaii Hilo, with more programs to be announced' },
     { title: '1.FC Köln ITP Scouts', desc: 'Direct exposure to scouts from the Bundesliga club’s International Talent Program' },
     { title: 'Playing Games', desc: 'Small-sided games, so coaches see you in real game situations' },
-    { title: 'Performance Testing', desc: 'Athletic performance testing on site' },
+    { title: 'Training Session', desc: 'An extended training session led by a Hawaii Pacific coach' },
   ],
   audience: 'Open to players from every club and high school',
   // Core itp.showcase_players, 03.12.2026: 17 sign-ups, birth years 2008 to 2012, 8 clubs and schools
